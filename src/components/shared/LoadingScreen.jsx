@@ -3,7 +3,7 @@ import DevOSLogo from './DevOSLogo';
 /** First paint (server-rendered) and fallback while client modules load. */
 export default function LoadingScreen({ label = 'Starting DEV OS' }) {
   return (
-    <div className="fixed inset-0 grid place-items-center bg-void" role="status" aria-live="polite">
+    <div className="devos-loading fixed inset-0 grid place-items-center bg-void" role="status" aria-live="polite">
       <div className="flex flex-col items-center gap-4">
         <DevOSLogo size={34} />
         <div className="h-[2px] w-36 overflow-hidden rounded-full bg-white/8">

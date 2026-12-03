@@ -36,8 +36,8 @@ export const profile = {
   },
 
   intro: [
-    'I build real-world software end to end: multi-tenant SaaS platforms, enterprise business systems, AI-powered products, backend services and the integrations that hold them together.',
-    'My work spans the whole product — React and Next.js interfaces, Node.js and Express APIs, data models in MongoDB and Redis, payment flows with Razorpay and Stripe, and AI features built on Claude and Gemini.',
+    'Welcome to the Full Stack Developer Portfolio of Abhijith B (SERVER ROOM OS / DEV OS). I build real-world software end to end as a React.js, Next.js, Node.js, and MERN Stack Developer — from multi-tenant SaaS platforms and enterprise business systems to AI-powered products and desktop software.',
+    'My work spans the whole product lifecycle: React and Next.js interfaces, Node.js and Express.js APIs, data models in MongoDB and Redis, event-driven workflows with Kafka, payment flows with Razorpay and Stripe, and AI integrations built on Claude and Gemini.',
   ],
 
   philosophy: [

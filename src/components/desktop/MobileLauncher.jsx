@@ -73,7 +73,7 @@ function Home({ reduced }) {
             <p className="truncate text-xs text-muted">{profile.role}</p>
           </div>
         </div>
-        <h1 className="mt-4 text-xl leading-tight font-semibold tracking-tight text-ink">{profile.headline}</h1>
+        <h2 className="mt-4 text-xl leading-tight font-semibold tracking-tight text-ink">{profile.headline}</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted">{profile.subheading}</p>
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button type="button" onClick={() => launchApp('resume')} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-medium text-white">

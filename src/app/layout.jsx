@@ -21,7 +21,7 @@ export const metadata = {
   openGraph: {
     type: 'website',
     url: '/',
-    siteName: siteConfig.name,
+    siteName: siteConfig.title,
     title: siteConfig.title,
     description: siteConfig.description,
     locale: 'en_US',
@@ -31,7 +31,20 @@ export const metadata = {
     title: siteConfig.title,
     description: siteConfig.description,
   },
-  robots: { index: true, follow: true },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
+  },
+  verification: {
+    google: 'FQeEmBxM1HQbFwMqukBWD-eDYZHoJmlcqB1-M81oLmE',
+  },
   formatDetection: { telephone: false, email: false, address: false },
 };
 

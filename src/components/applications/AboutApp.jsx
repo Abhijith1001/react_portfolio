@@ -43,7 +43,7 @@ export default function AboutApp() {
           <div className="relative shrink-0">
             {profile.avatar ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={profile.avatar} alt={profile.name || 'Profile photo'} className="h-24 w-24 rounded-3xl object-cover" />
+              <img src={profile.avatar} alt={profile.name ? `${profile.name} — ${profile.role}` : 'Developer profile photo'} className="h-24 w-24 rounded-3xl object-cover" />
             ) : (
               <div className="grid h-24 w-24 place-items-center rounded-3xl border border-electric/30 bg-gradient-to-br from-primary/80 to-[#1e3a8a] text-2xl font-semibold tracking-wide text-white shadow-[0_20px_50px_-20px_rgb(59_130_246/0.8)]">
                 {profile.initials || '</>'}

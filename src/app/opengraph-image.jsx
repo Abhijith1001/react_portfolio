@@ -2,7 +2,7 @@ import { ImageResponse } from 'next/og';
 import { siteConfig } from '@/data/site';
 import { profile } from '@/data/profile';
 
-export const alt = `${siteConfig.name} — ${profile.role}`;
+export const alt = `${profile.name || siteConfig.name} — ${profile.role} | Full Stack Developer Portfolio`;
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 

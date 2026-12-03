@@ -98,7 +98,7 @@ export default function Desktop() {
         setMenu({ x: e.clientX, y: e.clientY });
       }}
     >
-      <h1 className="sr-only">DEV OS — developer workspace</h1>
+      <h2 className="sr-only">DEV OS — developer workspace</h2>
       <DynamicWallpaper />
       <MenuBar />
 
