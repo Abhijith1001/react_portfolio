@@ -74,20 +74,27 @@ function DynamicWallpaper({ dim = 0.62 }) {
 
     const onVisibility = () => {
       cancelAnimationFrame(raf);
-      if (!document.hidden && !reduced) raf = requestAnimationFrame(loop);
+      if (document.hidden) return;
+      // Repaint at once: the browser may have wiped the canvas while the tab was hidden.
+      draw(performance.now());
+      if (!reduced) raf = requestAnimationFrame(loop);
     };
     let resizeTimer = 0;
     const onResize = () => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(resize, 120);
     };
+    // A restored canvas comes back blank; with reduced motion no frame loop would repaint it.
+    const onRestored = () => draw(performance.now());
     window.addEventListener('resize', onResize);
     document.addEventListener('visibilitychange', onVisibility);
+    canvas.addEventListener('contextrestored', onRestored);
     return () => {
       cancelAnimationFrame(raf);
       clearTimeout(resizeTimer);
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibility);
+      canvas.removeEventListener('contextrestored', onRestored);
     };
   }, [reduced]);
 

@@ -42,7 +42,10 @@ export default function CompactServerRoom({ startAt, reduced }) {
 
     const onVisibility = () => {
       cancelAnimationFrame(raf);
-      if (!document.hidden && !reduced) raf = requestAnimationFrame(loop);
+      if (document.hidden) return;
+      // Repaint at once: the browser may have wiped the canvas while the tab was hidden.
+      draw(performance.now(), true);
+      if (!reduced) raf = requestAnimationFrame(loop);
     };
     window.addEventListener('resize', resize);
     document.addEventListener('visibilitychange', onVisibility);

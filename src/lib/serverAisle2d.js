@@ -69,12 +69,27 @@ function tintSprite(sprite, color) {
   return c;
 }
 
+/** True when the browser dropped this canvas's pixels (GPU reset, sleep, memory pressure). */
+const isLost = (c) => !c || c.getContext('2d')?.isContextLost?.() === true;
+
 export function createAisleRenderer(canvas) {
   const ctx = canvas.getContext('2d');
-  const base = makeGlowSprite();
-  const sprites = COLORS.map((c) => tintSprite(base, c));
-  const whiteSprite = tintSprite(base, [210, 228, 255]);
   const s = { w: 0, h: 0, f: 0, cx: 0, cy: 0, leds: [], fixtures: [], strips: [], layer: null, vignette: null };
+  let sprites = [];
+  let whiteSprite = null;
+  // Everything below is drawn once into off-screen canvases and copied each frame. Browsers may
+  // discard those pixels without warning; a canvas that comes back is blank, so rebuild then.
+  let stale = true;
+  let lastTime = null;
+  const markStale = () => {
+    stale = true;
+  };
+  const watch = (c) => {
+    c.addEventListener('contextlost', markStale);
+    c.addEventListener('contextrestored', markStale);
+    return c;
+  };
+  watch(canvas);
 
   const P = (X, Y, Z) => [s.cx + (X * s.f) / Z, s.cy - ((Y - CAM_Y) * s.f) / Z];
 
@@ -95,8 +110,13 @@ export function createAisleRenderer(canvas) {
   }
 
   function build() {
+    stale = false;
+    const base = makeGlowSprite();
+    sprites = COLORS.map((c) => watch(tintSprite(base, c)));
+    whiteSprite = watch(tintSprite(base, [210, 228, 255]));
+
     const { w, h } = s;
-    const layer = document.createElement('canvas');
+    const layer = watch(document.createElement('canvas'));
     layer.width = w;
     layer.height = h;
     const g = layer.getContext('2d');
@@ -172,7 +192,7 @@ export function createAisleRenderer(canvas) {
     s.layer = layer;
 
     // Vignette layer
-    const v = document.createElement('canvas');
+    const v = watch(document.createElement('canvas'));
     v.width = w;
     v.height = h;
     const vg = v.getContext('2d');
@@ -201,9 +221,19 @@ export function createAisleRenderer(canvas) {
    * @param {object} opts    { brightness, blink }
    */
   function render(time, power = Infinity, { brightness = 1, blink = true } = {}) {
-    if (!s.layer) return;
+    if (!s.w) return;
+    // A gap of seconds between frames means the tab was hidden or the machine slept, which is
+    // when browsers drop canvas memory, often without reporting it. Rebuilding takes a few ms.
+    const resumed = lastTime != null && time - lastTime > 2;
+    if (stale || resumed || [s.layer, s.vignette, whiteSprite, ...sprites].some(isLost)) build();
+    lastTime = time;
+
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
+    // Paint the background first so a frame never builds on the previous one: if a cached layer
+    // were blank, the glows and particles would otherwise smear into streaks across the screen.
+    ctx.fillStyle = 'rgb(5,8,15)';
+    ctx.fillRect(0, 0, s.w, s.h);
     ctx.drawImage(s.layer, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
 
