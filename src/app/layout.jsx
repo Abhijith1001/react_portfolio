@@ -61,6 +61,14 @@ export default function RootLayout({ children }) {
     // suppressHydrationWarning: browser extensions (e.g. Scribe) add attributes to <html> before React loads.
     // It only covers this element's own attributes, not its children.
     <html lang="en" className={`${inter.variable} ${jetbrains.variable}`} suppressHydrationWarning>
+      <head>
+        <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MF9TF463" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.dataLayer = window.dataLayer || [];\nfunction gtag(){dataLayer.push(arguments);}\ngtag('js', new Date());`,
+          }}
+        />
+      </head>
       <body>
         {children}
         <div id="print-root" />
