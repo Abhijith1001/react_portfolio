@@ -1,0 +1,9 @@
+# Netlify detects Next.js and runs it with its Next.js runtime (server routes such as
+# /api/contact become Netlify Functions). These settings override the site's UI settings.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  # Next.js 16 needs Node.js 20.9 or newer.
+  NODE_VERSION = "22"

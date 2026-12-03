@@ -1,0 +1,208 @@
+@import 'tailwindcss';
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@theme {
+  --color-void: #05080f;
+  --color-navy: #0a1220;
+  --color-surface: #111b2c;
+  --color-elevated: #17263b;
+  --color-primary: #3b82f6;
+  --color-electric: #60a5fa;
+  --color-cyan: #22d3ee;
+  --color-ink: #f8fafc;
+  --color-muted: #94a3b8;
+  --color-line: rgb(148 163 184 / 0.16);
+  --color-line-strong: rgb(148 163 184 / 0.28);
+
+  --ease-os: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-window: 0 40px 90px -30px rgb(0 0 0 / 0.75), 0 12px 30px -12px rgb(0 0 0 / 0.5);
+  --shadow-float: 0 18px 40px -16px rgb(0 0 0 / 0.65);
+
+  --animate-blink: blink 1.06s steps(1) infinite;
+  --animate-pulse-soft: pulse-soft 2.4s ease-in-out infinite;
+  --animate-dash: dash 1.2s linear infinite;
+  --animate-scan: scan 2.4s ease-in-out infinite;
+
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  @keyframes pulse-soft {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @keyframes dash {
+    to {
+      stroke-dashoffset: -24;
+    }
+  }
+  @keyframes scan {
+    0% {
+      transform: translateY(-100%);
+    }
+    100% {
+      transform: translateY(100%);
+    }
+  }
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+    background: var(--color-void);
+  }
+
+  body {
+    background: var(--color-void);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background: rgb(59 130 246 / 0.38);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-electric);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+}
+
+@utility glass {
+  background: rgb(17 27 44 / 0.72);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--color-line);
+}
+
+@utility glass-strong {
+  background: rgb(10 18 32 / 0.88);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  backdrop-filter: blur(26px) saturate(160%);
+  border: 1px solid var(--color-line);
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(148 163 184 / 0.28) transparent;
+
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgb(148 163 184 / 0.24);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility hairline {
+  border-color: var(--color-line);
+}
+
+/* --- Custom cursor (desktop, fine pointers only) ----------------------- */
+html.custom-cursor,
+html.custom-cursor body,
+html.custom-cursor body * {
+  cursor: none !important;
+}
+html.custom-cursor input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html.custom-cursor textarea,
+html.custom-cursor [contenteditable='true'] {
+  cursor: text !important;
+}
+html.custom-cursor [data-resize='e'] {
+  cursor: ew-resize !important;
+}
+html.custom-cursor [data-resize='s'] {
+  cursor: ns-resize !important;
+}
+html.custom-cursor [data-resize='se'] {
+  cursor: nwse-resize !important;
+}
+
+/* --- Print: only the resume document is printed ---------------------- */
+#print-root {
+  display: none;
+}
+
+/* While a window is dragged or resized, embedded frames (the Resume PDF) must not swallow the pointer. */
+body[data-window-drag] iframe {
+  pointer-events: none;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #0f172a !important;
+  }
+  body > *:not(#print-root) {
+    display: none !important;
+  }
+  #print-root {
+    display: block !important;
+  }
+  @page {
+    margin: 14mm;
+  }
+}
+
+/* --- Reduced motion ---------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.001ms !important;
+  }
+}
