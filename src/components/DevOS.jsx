@@ -49,7 +49,9 @@ export default function DevOS() {
   if (!device.ready || !booted) return <LoadingScreen />;
 
   const mobile = device.tier === 'mobile';
-  const customCursor = device.tier === 'desktop' && device.finePointer && !device.reducedMotion;
+  // The cursor accent runs on the desktop only: during the 3D intro every
+  // main-thread millisecond goes to the scene.
+  const customCursor = device.tier === 'desktop' && device.finePointer && !device.reducedMotion && desktopMounted && !introMounted;
 
   return (
     <>

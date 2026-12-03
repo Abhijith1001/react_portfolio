@@ -10,6 +10,8 @@ import BootSequence from './BootSequence';
 import MonitorScreen from './MonitorScreen';
 import CompactServerRoom from './CompactServerRoom';
 import { InspectPanel, PowerPrompt, WalkHUD } from './IntroHUD';
+import AboutDeck from './AboutDeck';
+import { cardText } from './aboutCards';
 import { SCREEN_PX, detectGpuTier } from './sceneConfig';
 import { useSystemStore } from '@/store/useSystemStore';
 import { launchApp } from '@/hooks/useWindowManager';
@@ -99,6 +101,8 @@ export default function IntroController() {
   const [paused, setPaused] = useState(false);
   const [compactStart, setCompactStart] = useState(null);
   const [hints, setHints] = useState(false);
+  // Browsers keep audio locked until the visitor's first click, tap or key press.
+  const [audioLocked, setAudioLocked] = useState(() => !(sound?.ready ?? true));
   const [inspect, setInspect] = useState(-1);
   const [layout, setLayout] = useState(null);
 
@@ -173,6 +177,15 @@ export default function IntroController() {
     [director],
   );
 
+  useEffect(() => sound?.subscribe(() => setAudioLocked(false)), []);
+
+  // The click that unlocked audio on the sound button should not also switch it off.
+  const onSoundButton = useCallback(() => {
+    if (soundEnabled && performance.now() - (sound?.unlockedAt ?? -Infinity) < 800) return;
+    toggleSound();
+  }, [soundEnabled, toggleSound]);
+  const soundWaiting = soundEnabled && audioLocked;
+
   // Sound switched on mid-intro: start the room ambience at the current level.
   useEffect(() => {
     if (!soundEnabled || phaseRef.current === 'boot' || exiting.current) return undefined;
@@ -236,7 +249,7 @@ export default function IntroController() {
     setPhase('hello');
     gsap.to(director, { monitor: 1, duration: 0.8, ease: 'power2.inOut' });
     sound?.play('chime');
-    later(() => setPhase((p) => (p === 'hello' ? 'login' : p)), 4200);
+    later(() => setPhase((p) => (p === 'hello' ? 'login' : p)), 5600);
   }, [director]);
 
   const powerUp = useCallback(() => {
@@ -247,20 +260,27 @@ export default function IntroController() {
     sound?.play('breaker');
     if (sound?.hum) sound.setHumLevel(1, 2.2);
     else sound?.startHum(1);
+    // An unhurried power-up: the hall lights front to back, then the walk begins.
     const tl = gsap.timeline();
-    tl.to(director, { power: 1, duration: 1.6, ease: 'power1.inOut' }, 0.05)
-      .to(director, { leds: 1.3, duration: 1.9, ease: 'none' }, 0.15)
+    tl.to(director, { power: 1, duration: 2.6, ease: 'power1.inOut' }, 0.05)
+      .to(director, { leds: 1.3, duration: 3, ease: 'none' }, 0.2)
       .call(
         () => {
-          director.autoWalk = true;
           director.interactive = true;
           setHints(true);
         },
         null,
-        0.55,
+        0.6,
+      )
+      .call(
+        () => {
+          director.autoWalk = true;
+        },
+        null,
+        1.8,
       );
     tlRef.current = tl;
-    later(() => setHints(false), 9000);
+    later(() => setHints(false), 12000);
   }, [arrive, director]);
 
   const startScene = useCallback(() => {
@@ -277,10 +297,21 @@ export default function IntroController() {
       sound?.startHum(1);
       sound?.play('power');
       setCompactStart(performance.now());
-      later(() => setPhase((p) => (p === 'scene' ? 'hello' : p)), reduced ? 0 : 1700);
-      later(() => setPhase((p) => (p === 'hello' ? 'login' : p)), reduced ? 6000 : 5600);
+      if (reduced) {
+        later(() => setPhase((p) => (p === 'scene' ? 'hello' : p)), 0);
+        later(() => setPhase((p) => (p === 'hello' ? 'login' : p)), 6000);
+      } else {
+        // Let the aisle power up, then deal the "about me" cards.
+        later(() => setPhase((p) => (p === 'scene' ? 'about' : p)), 1600);
+      }
     }
   }, [director, reduced]);
+
+  const aboutDone = useCallback(() => {
+    if (exiting.current) return;
+    setPhase((p) => (p === 'about' ? 'hello' : p));
+    later(() => setPhase((p) => (p === 'hello' ? 'login' : p)), 4800);
+  }, []);
 
   /* ------------------------------------------------------------ inspect */
 
@@ -452,6 +483,29 @@ export default function IntroController() {
       .sort((a, b) => a.at - b.at);
   }, [layout]);
 
+  const panelMarkers = useMemo(() => {
+    if (!layout?.about) return [];
+    return layout.about.map((a) => ({
+      id: a.card.id,
+      title: a.card.kicker,
+      accent: a.card.accent,
+      read: a.read,
+      at: a.read / layout.path.length,
+    }));
+  }, [layout]);
+
+  // Walk to where a panel reads best, and wait there for a moment.
+  const goToPanel = useCallback(
+    (read) => {
+      if (phaseRef.current !== 'walk' || exiting.current) return;
+      if (director.inspect >= 0) closeInspect();
+      director.walkTarget = read;
+      director.autoHoldUntil = performance.now() + 3500;
+      setHints(false);
+    },
+    [director, closeInspect],
+  );
+
   const inspectedRack = inspect >= 0 ? layout?.racks[inspect] : null;
   const screenPhase = ['hello', 'login', 'entering'].includes(phase) ? phase : 'off';
   const monitorUI = (
@@ -492,7 +546,7 @@ export default function IntroController() {
           />
 
           <AnimatePresence>
-            {phase === 'standby' && bootFading ? <PowerPrompt key="power" onComplete={powerUp} touch={touch} /> : null}
+            {phase === 'standby' && bootFading ? <PowerPrompt key="power" onComplete={powerUp} touch={touch} patient={soundWaiting} /> : null}
             {phase === 'walk' && layout ? (
               <WalkHUD
                 key="walk"
@@ -500,16 +554,30 @@ export default function IntroController() {
                 length={layout.path.length}
                 markers={markers}
                 onMarker={inspectRack}
+                panels={panelMarkers}
+                onPanel={goToPanel}
                 showHints={hints}
                 touch={touch}
               />
             ) : null}
             {inspectedRack?.project ? <InspectPanel key={`inspect${inspect}`} rack={inspectedRack} onClose={closeInspect} onOpen={openCaseStudy} /> : null}
           </AnimatePresence>
+
+          {/* The 3D panels' text for screen readers. */}
+          {layout?.about?.length ? (
+            <ul className="sr-only" aria-label="About the developer">
+              {layout.about.map((a) => (
+                <li key={a.card.id}>
+                  {a.card.kicker}: {cardText(a.card)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </SceneBoundary>
       ) : (
         <>
           <CompactServerRoom startAt={compactStart} reduced={mode === 'reduced'} />
+          <AnimatePresence>{phase === 'about' ? <AboutDeck key="deck" onDone={aboutDone} /> : null}</AnimatePresence>
           <AnimatePresence>
             {screenPhase !== 'off' ? (
               <motion.div
@@ -545,13 +613,24 @@ export default function IntroController() {
       <div className="absolute top-0 right-0 z-40 flex items-center gap-2 p-3 sm:p-5" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
         <button
           type="button"
-          onClick={toggleSound}
+          onClick={onSoundButton}
           aria-pressed={soundEnabled}
-          aria-label={soundEnabled ? 'Turn sound off' : 'Turn sound on'}
-          className="inline-flex h-9 items-center gap-2 rounded-full border border-line bg-[#070b12]/85 px-3.5 text-xs text-muted transition-colors hover:text-ink"
+          aria-label={soundWaiting ? 'Start sound' : soundEnabled ? 'Turn sound off' : 'Turn sound on'}
+          className={cn(
+            'inline-flex h-9 items-center gap-2 rounded-full border bg-[#070b12]/85 px-3.5 text-xs transition-colors hover:text-ink',
+            soundWaiting ? 'border-cyan/40 text-cyan shadow-[0_0_18px_rgb(34_211_238/0.25)]' : 'border-line text-muted',
+          )}
         >
+          {soundWaiting ? (
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan opacity-70" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan" />
+            </span>
+          ) : null}
           {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-          <span className="hidden sm:inline">{soundEnabled ? 'Sound on' : 'Sound off'}</span>
+          <span className={soundWaiting ? 'inline' : 'hidden sm:inline'}>
+            {soundWaiting ? (touch ? 'Tap for sound' : 'Click for sound') : soundEnabled ? 'Sound on' : 'Sound off'}
+          </span>
         </button>
         <button
           type="button"

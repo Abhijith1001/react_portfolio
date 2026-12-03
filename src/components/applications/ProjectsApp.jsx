@@ -76,7 +76,7 @@ function ProjectCard({ project: p, view, onOpen, index, reduced }) {
       >
         <span className="relative block border-b border-line bg-gradient-to-b from-white/[0.03] to-transparent p-3">
           <ProjectMockup type={p.mockup} accent={p.accent} fontSize={7.5} label={false} />
-          <span className="absolute top-5 left-5 rounded-md bg-black/55 px-1.5 py-0.5 font-mono text-[9.5px] text-white/80 backdrop-blur-sm">
+          <span className="absolute top-5 left-5 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[9.5px] text-white/80">
             0{p.order}
           </span>
         </span>
@@ -164,7 +164,7 @@ export default function ProjectsApp() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
           >
-            <div className="sticky top-0 z-10 border-b border-line bg-navy/95 px-4 py-3 backdrop-blur @2xl:px-6">
+            <div className="sticky top-0 z-10 border-b border-line bg-navy/[0.97] px-4 py-3 @2xl:px-6">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="mr-auto">
                   <h2 className="text-base font-semibold text-ink">Projects</h2>

@@ -17,11 +17,21 @@ const RANGE = 150;
 
 function DockItem({ app, mouseX, magnify, running, active }) {
   const ref = useRef(null);
+  const centre = useRef(null);
   const [hover, setHover] = useState(false);
+  // Measure each icon once per hover of the dock (at rest size) instead of on
+  // every pointer move, which forced a synchronous layout per icon per event.
   const distance = useTransform(mouseX, (val) => {
-    const b = ref.current?.getBoundingClientRect();
-    if (!b || val === Infinity) return RANGE;
-    return val - (b.left + b.width / 2);
+    if (val === Infinity) {
+      centre.current = null;
+      return RANGE;
+    }
+    if (centre.current === null) {
+      const b = ref.current?.getBoundingClientRect();
+      if (!b) return RANGE;
+      centre.current = b.left + b.width / 2;
+    }
+    return val - centre.current;
   });
   const sizeRaw = useTransform(distance, [-RANGE, 0, RANGE], [BASE, MAX, BASE]);
   const size = useSpring(sizeRaw, { stiffness: 380, damping: 26, mass: 0.2 });

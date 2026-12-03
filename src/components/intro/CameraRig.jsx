@@ -7,10 +7,24 @@ import { MONITOR } from './sceneConfig';
 import { CAMERA_FINAL } from './layout';
 import { clamp, smoothstep } from '@/lib/utils';
 
-const AUTO_SPEED = 1.9; // m/s when the visitor just watches
+const AUTO_SPEED = 1.15; // m/s auto-walk outside the panel zone
+const READ_SPEED = 0.5; // m/s auto-walk past the "about me" panels
 const KEY_SPEED = 4.5; // m/s while an arrow key is held
 
 const damp = (current, target, lambda, dt) => current + (target - current) * (1 - Math.exp(-lambda * dt));
+
+/**
+ * Auto-walk speed at a walk distance: an unhurried reading pace through the
+ * stretch of aisle with panels, easing a little more right at each panel.
+ */
+function autoSpeed(walk, pace) {
+  if (!pace?.reads.length) return AUTO_SPEED;
+  const zone = smoothstep(pace.first - 2.4, pace.first - 0.8, walk) * (1 - smoothstep(pace.last + 0.6, pace.last + 2.2, walk));
+  let near = 1e9;
+  for (let i = 0; i < pace.reads.length; i++) near = Math.min(near, Math.abs(walk - pace.reads[i]));
+  const dip = 1 - smoothstep(0, 0.75, near);
+  return (AUTO_SPEED + (READ_SPEED - AUTO_SPEED) * zone) * (1 - 0.22 * dip * zone);
+}
 
 /**
  * First-person camera for the walk. Reads (and advances) the shared
@@ -20,7 +34,7 @@ const damp = (current, target, lambda, dt) => current + (target - current) * (1 
  *   inspect / inspectWalk   – stand in front of a rack and face it
  *   zoom                    – final push into the monitor
  */
-export default function CameraRig({ director, path }) {
+export default function CameraRig({ director, path, pace }) {
   const { camera } = useThree();
   const tmp = useMemo(
     () => ({ p: new THREE.Vector3(), l: new THREE.Vector3(), z: new THREE.Vector3(), zl: new THREE.Vector3() }),
@@ -39,8 +53,11 @@ export default function CameraRig({ director, path }) {
         d.walkTarget = d.inspectWalk;
       } else {
         if (d.autoWalk && now > d.autoHoldUntil) {
-          d.autoRamp = Math.min(1, d.autoRamp + dt * 0.7);
-          d.walkTarget += AUTO_SPEED * d.autoRamp * dt;
+          d.autoRamp = Math.min(1, d.autoRamp + dt * 0.5);
+          // Pace from wherever the visitor is, or the target if they scrolled ahead.
+          d.walkTarget += autoSpeed(Math.max(d.walk, d.walkTarget - 0.6), pace) * d.autoRamp * dt;
+        } else if (now <= d.autoHoldUntil) {
+          d.autoRamp = 0;
         }
         d.walkTarget += d.walkInput * KEY_SPEED * dt;
       }

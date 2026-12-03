@@ -13,10 +13,14 @@ const RING_C = 2 * Math.PI * RING_R;
  * pointer or Space fills the ring quickly; left alone it fills by itself so
  * the intro never stalls.
  */
-export function PowerPrompt({ onComplete, touch }) {
+export function PowerPrompt({ onComplete, touch, patient = false }) {
   const ringRef = useRef(null);
   const doneRef = useRef(onComplete);
   doneRef.current = onComplete;
+  // While audio is still locked, wait a little longer before filling by itself:
+  // the visitor's own hold is the gesture that lets the breaker and the hall be heard.
+  const patientRef = useRef(patient);
+  patientRef.current = patient;
   const [holding, setHolding] = useState(false);
 
   useEffect(() => {
@@ -49,7 +53,7 @@ export function PowerPrompt({ onComplete, touch }) {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (held) progress += dt / 0.6;
-      else if (now - start > 700) progress += dt / 2.0;
+      else if (now - start > (patientRef.current ? 3400 : 1400)) progress += dt / 3.2;
       progress = Math.min(1, progress);
       if (ringRef.current) ringRef.current.style.strokeDashoffset = String(RING_C * (1 - progress));
       if (progress >= 1 && !done) {
@@ -118,6 +122,7 @@ export function PowerPrompt({ onComplete, touch }) {
         <p className="font-mono text-[12px] font-semibold tracking-[0.32em] text-ink">HOLD TO POWER UP</p>
         <p className="mt-1.5 font-mono text-[10.5px] tracking-[0.18em] text-muted">
           {touch ? 'Touch and hold anywhere' : 'Click and hold · or hold Space'}
+          {patient ? ' · sound on' : ''}
         </p>
       </div>
       <p className="flex items-center gap-2 rounded-full border border-amber-400/25 bg-[#0b0906]/80 px-3 py-1 font-mono text-[10px] tracking-[0.2em] text-amber-300/90">
@@ -131,16 +136,21 @@ export function PowerPrompt({ onComplete, touch }) {
  * Walk progress, project markers (keyboard-accessible shortcuts to each
  * project rack) and control hints.
  */
-export function WalkHUD({ director, length, markers, onMarker, showHints, touch }) {
+export function WalkHUD({ director, length, markers, onMarker, panels = [], onPanel, showHints, touch }) {
   const fillRef = useRef(null);
   const dotRef = useRef(null);
 
   useEffect(() => {
     let raf = 0;
+    let last = -1;
     const tick = () => {
       const p = Math.min(1, Math.max(0, director.walk / (length || 1)));
-      if (fillRef.current) fillRef.current.style.transform = `scaleX(${p})`;
-      if (dotRef.current) dotRef.current.style.left = `${p * 100}%`;
+      // Transforms only (no layout), and only when the value moved.
+      if (Math.abs(p - last) > 0.0004) {
+        last = p;
+        if (fillRef.current) fillRef.current.style.transform = `scaleX(${p})`;
+        if (dotRef.current) dotRef.current.style.transform = `translate3d(${(p * 100).toFixed(2)}%,0,0)`;
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -164,7 +174,7 @@ export function WalkHUD({ director, length, markers, onMarker, showHints, touch 
         {touch ? (
           <>
             <span className="flex items-center gap-1.5">
-              <ChevronsUp size={13} className="text-cyan" /> Swipe up to walk
+              <ChevronsUp size={13} className="text-cyan" /> Swipe up to walk faster
             </span>
             <span className="flex items-center gap-1.5">
               <MousePointerClick size={13} className="text-cyan" /> Tap a glowing rack
@@ -173,9 +183,9 @@ export function WalkHUD({ director, length, markers, onMarker, showHints, touch 
         ) : (
           <>
             <span className="flex items-center gap-1.5">
-              <Mouse size={13} className="text-cyan" /> Scroll or ↑ ↓ to walk
+              <Mouse size={13} className="text-cyan" /> Scroll or ↑ ↓ to walk faster
             </span>
-            <span>Move to look around</span>
+            <span>Read the panels as you pass</span>
             <span className="flex items-center gap-1.5">
               <MousePointerClick size={13} className="text-cyan" /> Click a glowing rack to inspect a project
             </span>
@@ -196,6 +206,24 @@ export function WalkHUD({ director, length, markers, onMarker, showHints, touch 
             className="absolute inset-x-0 top-1/2 h-[2px] origin-left -translate-y-1/2 rounded-full bg-gradient-to-r from-primary to-cyan"
             style={{ transform: 'scaleX(0)' }}
           />
+          {panels.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => onPanel?.(m.read)}
+              className="group absolute top-1/2 grid h-6 w-4 -translate-x-1/2 -translate-y-1/2 place-items-center"
+              style={{ left: `${m.at * 100}%` }}
+              aria-label={`Go to panel: ${m.title.toLowerCase()}`}
+            >
+              <span
+                className="h-2 w-[3px] rounded-full opacity-70 transition-[transform,opacity] group-hover:scale-y-150 group-hover:opacity-100 group-focus-visible:scale-y-150"
+                style={{ background: m.accent }}
+              />
+              <span className="pointer-events-none absolute top-full mt-1 whitespace-nowrap rounded-md border border-line bg-[#05080f]/95 px-2 py-1 font-mono text-[9.5px] tracking-wider text-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                {m.title}
+              </span>
+            </button>
+          ))}
           {markers.map((m) => (
             <button
               key={m.index}
@@ -214,11 +242,10 @@ export function WalkHUD({ director, length, markers, onMarker, showHints, touch 
               </span>
             </button>
           ))}
-          <span
-            ref={dotRef}
-            className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-cyan bg-[#05080f] shadow-[0_0_12px_#22D3EE]"
-            style={{ left: 0 }}
-          />
+          {/* Full-width track translated by its own width × progress; the dot sits at its left edge. */}
+          <span ref={dotRef} className="pointer-events-none absolute inset-0" style={{ transform: 'translate3d(0,0,0)' }}>
+            <span className="absolute top-1/2 left-0 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-cyan bg-[#05080f] shadow-[0_0_12px_#22D3EE]" />
+          </span>
         </div>
       </div>
     </motion.div>

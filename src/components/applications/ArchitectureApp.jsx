@@ -264,7 +264,7 @@ export default function ArchitectureApp() {
           <AnimatePresence>{legend ? <Legend onClose={() => setLegend(false)} /> : null}</AnimatePresence>
 
           {!selectedNode && !flow ? (
-            <p className="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 rounded-full border border-line bg-void/70 px-3 py-1 font-mono text-[10.5px] text-muted backdrop-blur @2xl:block">
+            <p className="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 rounded-full border border-line bg-void/90 px-3 py-1 font-mono text-[10.5px] text-muted @2xl:block">
               Click a service for details · drag to pan · scroll to zoom
             </p>
           ) : null}

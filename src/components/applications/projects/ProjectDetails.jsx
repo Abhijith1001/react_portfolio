@@ -130,9 +130,16 @@ export default function ProjectDetails({ project, onBack, onOpenProject }) {
     };
     scroller.addEventListener('scroll', onScroll, { passive: true });
 
-    const ro = new ResizeObserver(() => ScrollTrigger.refresh());
+    // Refreshing ScrollTrigger re-measures every trigger, so do it once the
+    // window has stopped resizing rather than on every resize frame.
+    let refreshTimer = 0;
+    const ro = new ResizeObserver(() => {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => ScrollTrigger.refresh(), 160);
+    });
     ro.observe(scroller);
     return () => {
+      clearTimeout(refreshTimer);
       scroller.removeEventListener('scroll', onScroll);
       ro.disconnect();
       ctx.revert();
@@ -149,7 +156,7 @@ export default function ProjectDetails({ project, onBack, onOpenProject }) {
   return (
     <div className="flex h-full flex-col">
       {/* Sticky header with section navigation and reading progress */}
-      <div className="relative z-10 shrink-0 border-b border-line bg-navy/95 backdrop-blur">
+      <div className="relative z-10 shrink-0 border-b border-line bg-navy/[0.97]">
         <div className="flex items-center gap-2 px-3 py-2">
           <button
             type="button"

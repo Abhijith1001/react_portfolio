@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { projects } from '@/data/projects';
 import { hash } from '@/lib/utils';
+import { buildAboutCards } from './aboutCards';
 import {
+  ABOUT_PANEL,
+  ABOUT_SLOTS,
   AISLE_HALF,
   DOOR,
   MONITOR,
@@ -58,6 +61,30 @@ export function buildRacks() {
     });
   });
   return racks;
+}
+
+/**
+ * "About me" panels: where each one is hinged (the entrance-side edge of its
+ * rack door) and the walk distance at which the visitor reads it.
+ */
+export function buildAboutSlots(racks, path) {
+  const cards = buildAboutCards();
+  return ABOUT_SLOTS.slice(0, cards.length)
+    .map((slot, i) => {
+      const rack = racks.find((r) => r.pod === 0 && r.side === slot.side && r.k === slot.k);
+      if (!rack) return null;
+      const z = rack.z + RACK.width / 2 - 0.03;
+      return {
+        card: cards[i],
+        side: slot.side,
+        x: slot.side * (AISLE_HALF - 0.03),
+        y: ABOUT_PANEL.y,
+        z,
+        label: rack.label,
+        read: path.distanceAtZ(z + ABOUT_PANEL.readDz),
+      };
+    })
+    .filter(Boolean);
 }
 
 /** Rack-local point on the door face: u → right, v ↓ (texture space). */

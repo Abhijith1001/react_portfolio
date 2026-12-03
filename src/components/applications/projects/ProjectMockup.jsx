@@ -304,7 +304,7 @@ function ProjectMockup({ type, accent = '#3B82F6', label = true, fontSize = 12, 
     >
       <Cmp accent={accent} />
       {label ? (
-        <span className="absolute right-2 bottom-2 rounded-md border border-white/10 bg-black/60 px-1.5 py-0.5 font-mono text-[9.5px] tracking-wide text-white/70 backdrop-blur-sm">
+        <span className="absolute right-2 bottom-2 rounded-md border border-white/10 bg-black/75 px-1.5 py-0.5 font-mono text-[9.5px] tracking-wide text-white/70">
           Illustrative mockup
         </span>
       ) : null}

@@ -2,6 +2,7 @@
 
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Vector3 } from 'three';
 
 /*
  * Projects regular DOM (rendered by IntroController in the main React tree)
@@ -28,7 +29,7 @@ const objectMult = (s) => [s, s, s, 1, -s, -s, -s, -1, s, s, s, 1, 1, 1, 1, 1];
  */
 export function DomProjector({ anchor, refs, pxToWorld }) {
   const mult = useMemo(() => objectMult(pxToWorld), [pxToWorld]);
-  const shown = useRef(false);
+  const last = useRef({ shown: false, perspective: '', size: '', outer: '', inner: '' });
 
   useFrame(({ camera, size }) => {
     const a = anchor.current;
@@ -36,17 +37,35 @@ export function DomProjector({ anchor, refs, pxToWorld }) {
     const outer = refs.outer.current;
     const inner = refs.inner.current;
     if (!a || !layer || !outer || !inner) return;
+    const s = last.current;
 
     camera.updateMatrixWorld();
     a.updateWorldMatrix(true, false);
     const fov = (camera.projectionMatrix.elements[5] * size.height) / 2;
-    layer.style.perspective = `${fov}px`;
-    outer.style.width = `${size.width}px`;
-    outer.style.height = `${size.height}px`;
-    outer.style.transform = `translateZ(${fov}px)${cssMatrix(camera.matrixWorldInverse, CAMERA_MULT)}translate(${size.width / 2}px,${size.height / 2}px)`;
-    inner.style.transform = cssMatrix(a.matrixWorld, mult, 'translate(-50%,-50%)');
-    if (!shown.current) {
-      shown.current = true;
+    // Write styles only when they change, so a still camera costs no style work.
+    const perspective = `${fov}px`;
+    if (perspective !== s.perspective) {
+      s.perspective = perspective;
+      layer.style.perspective = perspective;
+    }
+    const sz = `${size.width}x${size.height}`;
+    if (sz !== s.size) {
+      s.size = sz;
+      outer.style.width = `${size.width}px`;
+      outer.style.height = `${size.height}px`;
+    }
+    const outerT = `translateZ(${fov}px)${cssMatrix(camera.matrixWorldInverse, CAMERA_MULT)}translate(${size.width / 2}px,${size.height / 2}px)`;
+    if (outerT !== s.outer) {
+      s.outer = outerT;
+      outer.style.transform = outerT;
+    }
+    const innerT = cssMatrix(a.matrixWorld, mult, 'translate(-50%,-50%)');
+    if (innerT !== s.inner) {
+      s.inner = innerT;
+      inner.style.transform = innerT;
+    }
+    if (!s.shown) {
+      s.shown = true;
       layer.style.visibility = 'visible';
     }
   });
@@ -56,28 +75,40 @@ export function DomProjector({ anchor, refs, pxToWorld }) {
 
 /** Positions a small DOM label above a world-space point every frame. */
 export function DomLabelProjector({ getTarget, labelRef }) {
-  const state = useRef({ key: null });
+  const state = useRef({ key: null, transform: '', opacity: '' });
+  const p = useMemo(() => new Vector3(), []);
 
   useFrame(({ camera, size }) => {
     const el = labelRef?.current;
     if (!el) return;
+    const s = state.current;
     const target = getTarget();
     if (!target) {
-      if (state.current.key !== null) {
-        state.current.key = null;
+      if (s.key !== null) {
+        s.key = null;
+        s.opacity = '0';
         el.style.opacity = '0';
       }
       return;
     }
-    const p = target.position.clone().project(camera);
+    p.copy(target.position).project(camera);
     const x = (p.x * 0.5 + 0.5) * size.width;
     const y = (-p.y * 0.5 + 0.5) * size.height;
-    el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%)`;
-    if (state.current.key !== target.key) {
-      state.current.key = target.key;
+    const transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%)`;
+    // Only touch the DOM when something changed.
+    if (transform !== s.transform) {
+      s.transform = transform;
+      el.style.transform = transform;
+    }
+    if (s.key !== target.key) {
+      s.key = target.key;
       el.textContent = target.text;
     }
-    el.style.opacity = p.z < 1 ? '1' : '0';
+    const opacity = p.z < 1 ? '1' : '0';
+    if (opacity !== s.opacity) {
+      s.opacity = opacity;
+      el.style.opacity = opacity;
+    }
   });
 
   return null;

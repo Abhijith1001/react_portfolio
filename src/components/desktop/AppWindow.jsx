@@ -74,6 +74,7 @@ function AppWindow({ appId }) {
   const w = useMotionValue(target?.width ?? 600);
   const h = useMotionValue(target?.height ?? 400);
   const interacting = useRef(false);
+  const sectionRef = useRef(null);
 
   useEffect(() => {
     if (!target || interacting.current) return undefined;
@@ -99,6 +100,9 @@ function AppWindow({ appId }) {
       interacting.current = true;
       document.body.style.userSelect = 'none';
       document.body.dataset.windowDrag = '';
+      // Composite the window on its own layer while it moves, so each drag
+      // frame is a cheap GPU translate instead of a repaint.
+      if (sectionRef.current) sectionRef.current.style.willChange = 'transform';
 
       const move = (ev) => {
         const dx = ev.clientX - startX;
@@ -126,6 +130,7 @@ function AppWindow({ appId }) {
         interacting.current = false;
         document.body.style.userSelect = '';
         delete document.body.dataset.windowDrag;
+        if (sectionRef.current) sectionRef.current.style.willChange = '';
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', up);
@@ -184,6 +189,7 @@ function AppWindow({ appId }) {
 
   return (
     <motion.section
+      ref={sectionRef}
       role="dialog"
       aria-label={app.title}
       aria-hidden={minimized || undefined}
@@ -202,10 +208,10 @@ function AppWindow({ appId }) {
           focused ? 'border-white/[0.14] shadow-window' : 'border-white/[0.08] shadow-float',
           win.maximized && 'rounded-lg',
         )}
+        // No backdrop blur: over the animated wallpaper it was re-rendered every
+        // frame and made dragging and scrolling stutter. Near-opaque instead.
         style={{
-          background: 'rgb(13 21 35 / 0.9)',
-          backdropFilter: 'blur(28px) saturate(150%)',
-          WebkitBackdropFilter: 'blur(28px) saturate(150%)',
+          background: 'linear-gradient(180deg, rgb(255 255 255 / 0.025), rgb(255 255 255 / 0) 120px), rgb(12 20 34 / 0.975)',
           transformOrigin: '50% 100%',
         }}
         animate={

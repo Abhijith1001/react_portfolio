@@ -249,6 +249,10 @@ function ServerRacks({ director, racks, quality, labelRef, onInspect }) {
       led: led(1),
       ledMirror: led(0.32),
       body: new THREE.MeshStandardMaterial({ color: '#0c0f14', metalness: 0.7, roughness: 0.42 }),
+      // The floor reflection is seen through an 84%-opaque floor, so unlit
+      // materials look the same there and skip all per-pixel lighting.
+      bodyMirror: new THREE.MeshBasicMaterial({ color: '#101318' }),
+      facesMirror: faces.map((f) => new THREE.MeshBasicMaterial({ map: f.texture, color: new THREE.Color(0.1, 0.1, 0.1) })),
       faces: faces.map(
         (f) =>
           new THREE.MeshStandardMaterial({
@@ -281,7 +285,9 @@ function ServerRacks({ director, racks, quality, labelRef, onInspect }) {
       ['labels', 'leds', 'body', 'handle', 'bar', 'scan'].forEach((k) => geo[k].dispose());
       faces.forEach((f) => f.texture.dispose());
       labelTexture.dispose();
-      [mat.led, mat.ledMirror, mat.body, mat.handle, mat.label, mat.bar, mat.scan, ...mat.faces].forEach((m) => m.dispose());
+      [mat.led, mat.ledMirror, mat.body, mat.bodyMirror, mat.handle, mat.label, mat.bar, mat.scan, ...mat.faces, ...mat.facesMirror].forEach((m) =>
+        m.dispose(),
+      );
     },
     [geo, mat, faces, labelTexture],
   );
@@ -334,7 +340,10 @@ function ServerRacks({ director, racks, quality, labelRef, onInspect }) {
     u.uPxScale.value = state.size.height / (2 * Math.tan((state.camera.fov * Math.PI) / 360));
 
     const glow = 0.03 + 0.2 * power;
-    for (let i = 0; i < mat.faces.length; i++) mat.faces[i].emissiveIntensity = glow;
+    for (let i = 0; i < mat.faces.length; i++) {
+      mat.faces[i].emissiveIntensity = glow;
+      mat.facesMirror[i].color.setScalar(0.08 + 0.42 * power);
+    }
     mat.label.color.setScalar(0.22 + 0.85 * power);
     const pulse = (0.35 + 0.65 * power) * (1.3 + 0.5 * Math.sin(t * 2.4));
     mat.bar.color.setScalar(pulse);
@@ -347,12 +356,12 @@ function ServerRacks({ director, racks, quality, labelRef, onInspect }) {
       s.rack = hover;
       mesh.matrix.copy(racks[hover].matrix).multiply(new THREE.Matrix4().makeTranslation(0, DOOR.bottom + DOOR.height / 2 - RACK.height / 2, RACK.depth / 2 + 0.016));
       mesh.matrixWorldNeedsUpdate = true;
+      mat.scan.uniforms.uColor.value.set(racks[hover].project?.accent || '#22D3EE');
       sound?.play('hover');
     }
     s.opacity += ((hover >= 0 ? 1 : 0) - s.opacity) * Math.min(1, delta * 10);
     mat.scan.uniforms.uOpacity.value = s.opacity;
     mat.scan.uniforms.uTime.value = t;
-    mat.scan.uniforms.uColor.value.set(racks[s.rack]?.project?.accent || '#22D3EE');
     mesh.visible = s.opacity > 0.01;
   });
 
@@ -387,7 +396,9 @@ function ServerRacks({ director, racks, quality, labelRef, onInspect }) {
   useEffect(() => () => setCursor(''), []);
 
   const faceMeshes = (mirror) =>
-    geo.faceGroups.map((g, i) => (g ? <mesh key={`${mirror ? 'm' : 'f'}${i}`} geometry={g} material={mat.faces[i]} /> : null));
+    geo.faceGroups.map((g, i) =>
+      g ? <mesh key={`${mirror ? 'm' : 'f'}${i}`} geometry={g} material={mirror ? mat.facesMirror[i] : mat.faces[i]} raycast={mirror ? () => null : undefined} /> : null,
+    );
 
   return (
     <group>
@@ -409,7 +420,7 @@ function ServerRacks({ director, racks, quality, labelRef, onInspect }) {
       {quality.mirror ? (
         // Glossy raised floor: the room mirrored below a translucent floor plane.
         <group scale={[1, -1, 1]}>
-          <instancedMesh ref={bodyMirrorRef} args={[geo.body, mat.body, racks.length]} frustumCulled={false} raycast={() => null} />
+          <instancedMesh ref={bodyMirrorRef} args={[geo.body, mat.bodyMirror, racks.length]} frustumCulled={false} raycast={() => null} />
           {faceMeshes(true)}
           {featured.length ? (
             <instancedMesh ref={barMirrorRef} args={[geo.bar, mat.bar, featured.length]} frustumCulled={false} raycast={() => null} />

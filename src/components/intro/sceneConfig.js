@@ -36,7 +36,7 @@ export const QUALITY = {
   // Dynamic lights are the main per-pixel cost on integrated GPUs.
   // pixelBudget caps the rendered pixel count on big screens (the canvas is
   // upscaled by CSS instead), so a 1080p+ display costs the same as a laptop.
-  high: { name: 'high', dpr: [1, 1.5], pixelBudget: 0, bloom: true, mirror: true, dust: 220, antialias: false, lights: 'full' },
+  high: { name: 'high', dpr: [1, 1.25], pixelBudget: 2.6e6, bloom: true, mirror: true, dust: 220, antialias: false, lights: 'full' },
   standard: { name: 'standard', dpr: [1, 1], pixelBudget: 1.5e6, bloom: false, mirror: true, dust: 120, antialias: true, lights: 'lean' },
   low: { name: 'low', dpr: [0.75, 0.75], pixelBudget: 0.8e6, bloom: false, mirror: false, dust: 0, antialias: false, lights: 'minimal' },
 };
@@ -70,3 +70,20 @@ export const PROJECT_SLOTS = [
   { side: -1, k: 12 },
   { side: 1, k: 14 },
 ];
+
+/**
+ * Centre-pod racks carrying an "about me" panel, in walking order. They
+ * alternate sides and never sit just before a project rack on the same side,
+ * so an open panel does not hide a project from the approaching visitor.
+ */
+export const ABOUT_SLOTS = [
+  { side: 1, k: 1 },
+  { side: -1, k: 3 },
+  { side: 1, k: 5 },
+  { side: -1, k: 8 },
+  { side: 1, k: 10 },
+  { side: -1, k: 13 },
+  { side: 1, k: 15 },
+];
+/** Panel hinge height and how far ahead of a panel the visitor reads it (m). */
+export const ABOUT_PANEL = { y: 1.45, readDz: 1.75 };

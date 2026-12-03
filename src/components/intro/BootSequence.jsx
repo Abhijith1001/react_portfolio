@@ -37,7 +37,7 @@ export default function BootSequence({ graphics, reduced, fast, onDone, fading }
 
   useEffect(() => {
     let cancelled = false;
-    const speed = fast ? 0.5 : 0.65;
+    const speed = fast ? 0.6 : 0.9;
 
     const statusFor = (line) => {
       if (line.waitFor === 'graphics') {

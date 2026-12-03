@@ -1,7 +1,8 @@
 /**
  * Tiny synthesised sound engine (Web Audio). No audio files are shipped:
- * every effect is generated, so nothing loads until sound is switched on.
- * Sound is disabled by default.
+ * every effect is generated. Sound is on by default (visitors can switch it
+ * off), but browsers only allow audio after the visitor's first click, tap or
+ * key press, so the engine stays silent until then.
  */
 class SoundEngine {
   constructor() {
@@ -9,18 +10,47 @@ class SoundEngine {
     this.master = null;
     this.enabled = false;
     this.hum = null;
+    // Ambience level asked for while audio was still locked; started on unlock.
+    this.humWanted = null;
     this.lastPlayed = {};
+    this.listeners = new Set();
+    this.unlockedAt = -Infinity;
+  }
+
+  /** True once audio can actually be heard (the context exists). */
+  get ready() {
+    return !!this.ctx;
+  }
+
+  /** Notified once, when audio becomes available after the first gesture. */
+  subscribe(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  /** True once the page has had a user gesture, or autoplay is allowed anyway. */
+  canStart() {
+    if (typeof navigator === 'undefined') return false;
+    if (navigator.getAutoplayPolicy?.('audiocontext') === 'allowed') return true;
+    const ua = navigator.userActivation;
+    return !ua || ua.hasBeenActive;
   }
 
   ensure() {
     if (typeof window === 'undefined') return false;
     if (!this.ctx) {
+      // Creating the context before a gesture only yields a suspended one
+      // (and a console warning); effects played into it would all burst out
+      // later at once. Wait for the first gesture instead.
+      if (!this.canStart()) return false;
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return false;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.55;
       this.master.connect(this.ctx.destination);
+      this.unlockedAt = performance.now();
+      this.listeners.forEach((fn) => fn());
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return true;
@@ -28,8 +58,15 @@ class SoundEngine {
 
   setEnabled(value) {
     this.enabled = value;
-    if (value) this.ensure();
+    if (value) this.unlock();
     else this.stopHum();
+  }
+
+  /** Call from a user gesture: starts audio and any ambience that was waiting. */
+  unlock() {
+    if (!this.enabled || !this.ensure()) return false;
+    if (this.humWanted != null && !this.hum) this.startHum(this.humWanted);
+    return true;
   }
 
   tone({ freq = 440, type = 'sine', duration = 0.12, gain = 0.12, attack = 0.004, slideTo = null, delay = 0 }) {
@@ -146,7 +183,9 @@ class SoundEngine {
    * faint fan whine. `level` 0 is the quiet standby room, 1 is fully powered.
    */
   startHum(level = 1) {
-    if (!this.enabled || !this.ensure() || this.hum) return;
+    if (!this.enabled) return;
+    this.humWanted = level;
+    if (this.hum || !this.ensure()) return;
     const ctx = this.ctx;
     const len = ctx.sampleRate * 2;
     const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -184,6 +223,7 @@ class SoundEngine {
   }
 
   setHumLevel(level, seconds = 1.5) {
+    if (this.humWanted != null) this.humWanted = level;
     if (!this.hum || !this.ctx) return;
     const { g, wg, lp, whine } = this.hum;
     const t = this.ctx.currentTime;
@@ -192,13 +232,15 @@ class SoundEngine {
       param.setValueAtTime(Math.max(param.value, 0.0001), t);
       param.exponentialRampToValueAtTime(Math.max(value, 0.0001), t + seconds);
     };
-    ramp(g.gain, 0.018 + 0.07 * level);
-    ramp(lp.frequency, 260 + 900 * level);
-    ramp(wg.gain, 0.0001 + 0.006 * level);
+    // Standby is a low rumble; powered is a full fan wash that laptop speakers can carry.
+    ramp(g.gain, 0.03 + 0.08 * level);
+    ramp(lp.frequency, 380 + 1100 * level);
+    ramp(wg.gain, 0.0001 + 0.008 * level);
     ramp(whine.frequency, 200 + 160 * level);
   }
 
   stopHum() {
+    this.humWanted = null;
     if (!this.hum || !this.ctx) return;
     const { src, mains, whine, g, wg } = this.hum;
     const t = this.ctx.currentTime;

@@ -101,13 +101,15 @@ function DynamicWallpaper({ dim = 0.62 }) {
   return (
     <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full scale-[1.06]" />
-      {/* Moving ambient light */}
+      {/* Moving ambient light: a plain translucent layer moved by the compositor
+          (no blend mode, which would force the whole screen to be re-blended). */}
       {!reduced ? (
         <div
-          className="absolute -inset-1/4 opacity-60 mix-blend-screen"
+          className="pointer-events-none absolute -inset-1/4 opacity-60"
           style={{
-            background: 'radial-gradient(40% 35% at 30% 30%, rgb(59 130 246 / 0.16), transparent 70%), radial-gradient(35% 30% at 75% 65%, rgb(34 211 238 / 0.08), transparent 70%)',
+            background: 'radial-gradient(40% 35% at 30% 30%, rgb(59 130 246 / 0.12), transparent 70%), radial-gradient(35% 30% at 75% 65%, rgb(34 211 238 / 0.06), transparent 70%)',
             animation: 'wallpaper-drift 38s ease-in-out infinite alternate',
+            willChange: 'transform',
           }}
         />
       ) : null}

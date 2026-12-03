@@ -101,17 +101,24 @@
   }
 }
 
+/*
+ * Glass surfaces are tinted, not blurred. The desktop wallpaper animates, and
+ * a backdrop blur over it has to be recomputed on every wallpaper frame and on
+ * every scroll or drag above it, which made the menu bar, dock and windows
+ * lag on laptops. A near-opaque gradient with a soft top highlight reads the
+ * same over the dark wallpaper at a fraction of the cost.
+ */
 @utility glass {
-  background: rgb(17 27 44 / 0.72);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  backdrop-filter: blur(22px) saturate(150%);
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.045), rgb(255 255 255 / 0) 40%),
+    rgb(15 24 40 / 0.9);
   border: 1px solid var(--color-line);
 }
 
 @utility glass-strong {
-  background: rgb(10 18 32 / 0.88);
-  -webkit-backdrop-filter: blur(26px) saturate(160%);
-  backdrop-filter: blur(26px) saturate(160%);
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.04), rgb(255 255 255 / 0) 40%),
+    rgb(10 17 30 / 0.96);
   border: 1px solid var(--color-line);
 }
 
@@ -143,27 +150,6 @@
 
 @utility hairline {
   border-color: var(--color-line);
-}
-
-/* --- Custom cursor (desktop, fine pointers only) ----------------------- */
-html.custom-cursor,
-html.custom-cursor body,
-html.custom-cursor body * {
-  cursor: none !important;
-}
-html.custom-cursor input:not([type='checkbox']):not([type='radio']):not([type='range']),
-html.custom-cursor textarea,
-html.custom-cursor [contenteditable='true'] {
-  cursor: text !important;
-}
-html.custom-cursor [data-resize='e'] {
-  cursor: ew-resize !important;
-}
-html.custom-cursor [data-resize='s'] {
-  cursor: ns-resize !important;
-}
-html.custom-cursor [data-resize='se'] {
-  cursor: nwse-resize !important;
 }
 
 /* --- Print: only the resume document is printed ---------------------- */

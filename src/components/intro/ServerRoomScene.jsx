@@ -8,10 +8,11 @@ import ServerSled from './ServerSled';
 import Room from './Room';
 import Workstation from './Workstation';
 import CameraRig from './CameraRig';
+import AboutCards from './AboutCards';
 import SceneEffects from './SceneEffects';
 import { DomProjector } from './ScreenProjector';
 import { MONITOR, QUALITY, SCREEN_PX } from './sceneConfig';
-import { buildCameraPath, buildRacks } from './layout';
+import { buildAboutSlots, buildCameraPath, buildRacks } from './layout';
 
 /** Reports readiness after the first frames (shaders compiled, textures uploaded). */
 function ReadySignal({ onReady }) {
@@ -82,11 +83,16 @@ export default function ServerRoomScene({ director, gpuTier, paused, overlay, on
   const monitorAnchor = useRef(null);
   const racks = useMemo(buildRacks, []);
   const path = useMemo(buildCameraPath, []);
+  const about = useMemo(() => buildAboutSlots(racks, path), [racks, path]);
+  const pace = useMemo(() => {
+    const reads = about.map((a) => a.read);
+    return { reads, first: Math.min(...reads), last: Math.max(...reads) };
+  }, [about]);
 
   // Share the layout with the controller (HUD markers, inspect positions).
   useEffect(() => {
-    onLayout?.({ racks, path });
-  }, [racks, path, onLayout]);
+    onLayout?.({ racks, path, about });
+  }, [racks, path, about, onLayout]);
 
   // Start watching the frame rate only after shaders and textures have settled.
   const handleReady = useMemo(
@@ -122,14 +128,16 @@ export default function ServerRoomScene({ director, gpuTier, paused, overlay, on
         <ServerRacks director={director} racks={racks} quality={quality} labelRef={overlay.label} onInspect={onInspect} />
         <ServerSled director={director} racks={racks} />
         <Workstation director={director} monitorAnchor={monitorAnchor} lights={quality.lights} />
+        <AboutCards director={director} slots={about} mirror={quality.mirror} />
       </Suspense>
 
-      <CameraRig director={director} path={path} />
+      <CameraRig director={director} path={path} pace={pace} />
       <DomProjector anchor={monitorAnchor} refs={overlay} pxToWorld={MONITOR.width / SCREEN_PX.width} />
       {quality.bloom ? <SceneEffects /> : null}
 
+      {/* Step quality down as soon as the frame rate is visibly below the display's. */}
       {armed && !paused ? (
-        <PerformanceMonitor flipflops={3} bounds={(refresh) => (refresh > 90 ? [50, 90] : [38, 60])} onDecline={() => setLevel((l) => DOWNGRADE[l])} />
+        <PerformanceMonitor flipflops={3} bounds={(refresh) => (refresh > 90 ? [62, 90] : [48, 60])} onDecline={() => setLevel((l) => DOWNGRADE[l])} />
       ) : null}
       <ReadySignal onReady={handleReady} />
       <Cleanup />

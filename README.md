@@ -108,7 +108,7 @@ None are required to run the site. Add them when you have them:
 | Profile photo | `public/images/profile.webp` | Set `profile.avatar`. Until then, an initials avatar is shown. |
 | Project screenshots | `public/images/projects/<slug>/` | Add entries to that project's `screenshots` array. |
 | 3D models (optional) | `public/models/` | The server room is procedural (no GLB downloads). Swap in GLB models only if you want a specific look. |
-| Sound (optional) | — | Sound effects are synthesised with the Web Audio API, so no audio files are needed. Sound is off by default. |
+| Sound | — | Sound effects and the data-hall ambience are synthesised with the Web Audio API, so no audio files are needed. Sound is on by default (visitors can switch it off, and the choice is remembered). Browsers keep audio locked until the first click, tap or key press, so the intro shows a "Click for sound" cue and the "hold to power up" gesture starts the audio. |
 
 Favicon, Apple touch icon, Open Graph and Twitter images are built in code (`src/app/icon.svg`, `apple-icon.jsx`, `opengraph-image.jsx`, `twitter-image.jsx`); the social images read your name, role and tagline from `profile.js`.
 
@@ -138,7 +138,7 @@ src/
   - **Standard** (integrated GPUs such as Intel UHD): one light that travels with the visitor plus the desk lamp, no bloom, and a pixel budget so large screens don't render more than about 1.5 million pixels.
   - **Low** (software rendering, or after a downgrade): 0.75× resolution, no floor reflection or dust.
 - **Tablets:** the same 3D intro, capped at the standard level.
-- **Phones and browsers without WebGL:** a compact 2D server-aisle intro. Phones then get a full-screen app launcher with back navigation instead of floating windows.
+- **Phones and browsers without WebGL:** a compact 2D server-aisle intro that deals the same "about me" panels as a card deck (auto-advancing; tap, swipe or → to go faster). Phones then get a full-screen app launcher with back navigation instead of floating windows.
 - **`prefers-reduced-motion`:** a short, static intro and no decorative motion in the apps.
 - The intro plays once per browser session. **Skip Intro** is available throughout, and the menu bar can replay it.
 - If the 3D room hasn't loaded after 9 seconds of visible time, the 2D intro takes over. Time while the tab is in the background doesn't count.
@@ -148,7 +148,7 @@ src/
 A short boot log, then the visitor stands at the entrance of a dark data hall on standby power.
 
 1. **Power up:** click and hold (or hold Space) to throw the breaker. If nobody does, it powers up on its own after a moment. Fixtures flicker on front to back, the racks' LEDs come alive, and the containment doors slide open.
-2. **Walk the cold aisle:** the camera walks forward on its own. Scroll, use ↑/↓ or W/S, or swipe to walk faster or back up, and move the pointer to look around. The bar at the bottom shows progress and has a marker per project.
+2. **Walk the cold aisle:** the camera walks forward on its own at a reading pace. Seven holographic "about me" panels fold out of the racks as the visitor approaches and fold away once they pass: who you are, mission, strengths, experience, tech stack, principles and contact. Their text comes from `src/data/profile.js`, `experience.js` and `skills.js` (assembled in `src/components/intro/aboutCards.js`; rack positions in `ABOUT_SLOTS` in `sceneConfig.js`). Scroll, use ↑/↓ or W/S, or swipe to walk faster or back up, and move the pointer to look around. The bar at the bottom shows progress, with a coloured marker per project and a thin tick per panel (click one to walk to it).
 3. **Inspect a project rack:** racks with a coloured accent bar hold the featured projects. Hover shows the rack label; clicking one (or its marker) walks over, turns to face it, and slides the server out of the rack. A panel then shows the project with **Open case study** (opens it in the Projects app) and **Live site** where one exists. Esc or scrolling returns to the aisle.
 4. **Workstation:** at the end of the aisle the monitor wakes up with the greeting and the DEV OS login. **Enter workspace** zooms into the screen and hands over to the desktop.
 

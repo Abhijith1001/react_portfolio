@@ -42,7 +42,8 @@ export const useSystemStore = create((set, get) => ({
   hydratePreferences: () => {
     const ls = safeStorage();
     set({
-      soundEnabled: ls?.getItem(SOUND_KEY) === '1',
+      // On unless the visitor switched it off before.
+      soundEnabled: ls?.getItem(SOUND_KEY) !== '0',
       developerMode: ls?.getItem(DEV_KEY) === '1',
     });
   },
