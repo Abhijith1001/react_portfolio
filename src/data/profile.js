@@ -15,10 +15,12 @@ export const profile = {
     'Full Stack Developer focused on scalable applications, SaaS platforms, backend systems and AI-powered experiences.',
 
   // Optional details — fill these in to show them in About, Resume and Contact.
-  location: null, // e.g. 'Kochi, Kerala, India'
+  location: 'Kochi, Kerala, India',
+  // Structured form of `location` for search engines (Person.homeLocation). Keep the two in step.
+  address: { locality: 'Kochi', region: 'Kerala', country: 'IN' },
   availability: null, // e.g. 'Open to full-time roles'
   email: null, // public contact email, e.g. 'hello@your-domain.com'
-  linkedin: null, // full URL, e.g. 'https://www.linkedin.com/in/your-handle'
+  linkedin: 'https://www.linkedin.com/in/abhijith-b-39b156225/',
   avatar: null, // e.g. '/images/profile.webp'
 
   // Verified from the git remotes of the Quran and Desktop_companion repositories.

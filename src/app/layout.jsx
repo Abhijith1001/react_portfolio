@@ -1,7 +1,10 @@
 import { Inter, JetBrains_Mono } from 'next/font/google';
+import Script from 'next/script';
 import { siteConfig } from '@/data/site';
 import { profile } from '@/data/profile';
 import './globals.css';
+
+const GTM_ID = 'GTM-MF9TF463';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 const jetbrains = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jetbrains', display: 'swap' });
@@ -21,7 +24,7 @@ export const metadata = {
   openGraph: {
     type: 'website',
     url: '/',
-    siteName: siteConfig.title,
+    siteName: siteConfig.siteName,
     title: siteConfig.title,
     description: siteConfig.description,
     locale: 'en_US',
@@ -61,17 +64,25 @@ export default function RootLayout({ children }) {
     // suppressHydrationWarning: browser extensions (e.g. Scribe) add attributes to <html> before React loads.
     // It only covers this element's own attributes, not its children.
     <html lang="en" className={`${inter.variable} ${jetbrains.variable}`} suppressHydrationWarning>
-      <head>
-        <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MF9TF463" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.dataLayer = window.dataLayer || [];\nfunction gtag(){dataLayer.push(arguments);}\ngtag('js', new Date());`,
-          }}
-        />
-      </head>
       <body>
+        <noscript>
+          <iframe
+            src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+            height="0"
+            width="0"
+            style={{ display: 'none', visibility: 'hidden' }}
+          />
+        </noscript>
         {children}
         <div id="print-root" />
+        {/*
+          Standard Google Tag Manager snippet, loaded after hydration. Keep it out of a hand-written
+          <head>: Netlify inserts an HTML comment at the top of <head>, and an inline <script> there
+          made React's hydration fail (minified React error #418) on every page load.
+        */}
+        <Script id="gtm" strategy="afterInteractive">
+          {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${GTM_ID}');`}
+        </Script>
       </body>
     </html>
   );

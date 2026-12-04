@@ -254,8 +254,8 @@ export default function SeoContent() {
       {
         '@type': 'WebSite',
         '@id': websiteId,
-        name: siteConfig.title,
-        alternateName: siteConfig.name,
+        name: siteConfig.siteName,
+        alternateName: [`${siteConfig.siteName} Portfolio`, siteConfig.name, siteConfig.shortName],
         url: siteConfig.url,
         description: siteConfig.description,
         publisher: { '@id': personId },
@@ -278,6 +278,18 @@ export default function SeoContent() {
         url: siteConfig.url,
         email: hasValue(profile.email) ? profile.email : undefined,
         sameAs: [profile.github?.url, profile.linkedin].filter(Boolean),
+        homeLocation: profile.address
+          ? {
+              '@type': 'Place',
+              name: profile.location || undefined,
+              address: {
+                '@type': 'PostalAddress',
+                addressLocality: profile.address.locality,
+                addressRegion: profile.address.region,
+                addressCountry: profile.address.country,
+              },
+            }
+          : undefined,
         knowsAbout: [
           ...new Set([
             ...skillCategories.flatMap((c) => c.items.map((i) => i.name)),
