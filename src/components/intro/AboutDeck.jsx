@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { buildAboutCards } from './aboutCards';
 import { sound } from '@/lib/sound';
 
@@ -207,11 +207,16 @@ export function AboutCard({ card }) {
 
 /**
  * The 2D intro's version of the walk: the "about me" cards dealt one at a
- * time over the server aisle. Auto-advances; tap, swipe or → to go faster.
+ * time over the server aisle. Auto-advances; tap, swipe or ← → to step.
+ * The timer holds while the intro is paused, while the mouse is over the
+ * card, and while keyboard focus is in the deck, then goes on from where it was.
  */
-export default function AboutDeck({ onDone }) {
+export default function AboutDeck({ onDone, paused = false }) {
   const cards = useMemo(buildAboutCards, []);
   const [index, setIndex] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const holding = paused || hovered || focused;
   const indexRef = useRef(0);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
@@ -235,14 +240,23 @@ export default function AboutDeck({ onDone }) {
     setIndex(indexRef.current);
   }, []);
 
+  // Time already spent on the current card, kept across holds.
+  const clock = useRef({ index: -1, spent: 0 });
   useEffect(() => {
-    const id = setTimeout(next, CARD_MS);
-    return () => clearTimeout(id);
-  }, [index, next]);
+    if (clock.current.index !== index) clock.current = { index, spent: 0 };
+    if (holding) return undefined;
+    const started = performance.now();
+    const id = setTimeout(next, Math.max(0, CARD_MS - clock.current.spent));
+    return () => {
+      clearTimeout(id);
+      clock.current.spent += performance.now() - started;
+    };
+  }, [index, holding, next]);
 
+  // (Space pauses the whole intro; the controller handles it.)
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'ArrowRight' || e.key === 'Enter' || e.code === 'Space') {
+      if (e.key === 'ArrowRight' || e.key === 'Enter') {
         e.preventDefault();
         next();
       } else if (e.key === 'ArrowLeft') prev();
@@ -264,6 +278,13 @@ export default function AboutDeck({ onDone }) {
       role="region"
       aria-roledescription="carousel"
       aria-label="About the developer"
+      onFocus={(e) => {
+        // Keyboard focus only: a clicked button keeps focus but should not hold the deck.
+        if (e.target.matches?.(':focus-visible')) setFocused(true);
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
+      }}
       onTouchStart={(e) => {
         touch.current = e.touches[0]?.clientX ?? null;
       }}
@@ -276,7 +297,12 @@ export default function AboutDeck({ onDone }) {
         else if (start - end > 50) next();
       }}
     >
-      <div className="w-full max-w-[460px]" aria-live="polite">
+      <div
+        className="w-full max-w-[460px]"
+        aria-live="polite"
+        onPointerEnter={(e) => e.pointerType === 'mouse' && setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+      >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={card.id}
@@ -301,12 +327,25 @@ export default function AboutDeck({ onDone }) {
                 <span
                   key={`fill${index}`}
                   className="absolute inset-0 origin-left"
-                  style={{ background: c.accent, animation: `deck-fill ${CARD_MS}ms linear forwards` }}
+                  style={{
+                    background: c.accent,
+                    animation: `deck-fill ${CARD_MS}ms linear forwards`,
+                    animationPlayState: holding ? 'paused' : 'running',
+                  }}
                 />
               ) : null}
             </span>
           ))}
         </div>
+        <button
+          type="button"
+          onClick={prev}
+          disabled={index === 0}
+          aria-label="Previous card"
+          className="grid h-8 w-8 place-items-center rounded-full border border-line bg-[#070b12]/85 text-ink disabled:opacity-35"
+        >
+          <ChevronLeft size={14} />
+        </button>
         <button
           type="button"
           onClick={next}

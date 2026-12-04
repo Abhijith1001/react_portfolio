@@ -4,6 +4,8 @@
  * off), but browsers only allow audio after the visitor's first click, tap or
  * key press, so the engine stays silent until then.
  */
+const MASTER_GAIN = 0.55;
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -15,6 +17,9 @@ class SoundEngine {
     this.lastPlayed = {};
     this.listeners = new Set();
     this.unlockedAt = -Infinity;
+    // Paused intro: the audio clock is frozen and new effects are dropped.
+    this.paused = false;
+    this.suspendTimer = 0;
   }
 
   /** True once audio can actually be heard (the context exists). */
@@ -47,13 +52,48 @@ class SoundEngine {
       if (!AC) return false;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.55;
+      this.master.gain.value = this.paused ? 0 : MASTER_GAIN;
       this.master.connect(this.ctx.destination);
       this.unlockedAt = performance.now();
+      if (this.paused) this.ctx.suspend().catch(() => {});
       this.listeners.forEach((fn) => fn());
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this.ctx.state === 'suspended' && !this.paused) this.ctx.resume().catch(() => {});
     return true;
+  }
+
+  /**
+   * Freeze all audio where it is (the ambience, level ramps and effects that
+   * are still ringing) until resume(). Effects asked for meanwhile are dropped.
+   */
+  pause() {
+    if (this.paused) return;
+    this.paused = true;
+    if (!this.ctx) return;
+    // Fade out before freezing the clock, so the hum does not stop with a click.
+    this.rampMaster(0, 0.12);
+    clearTimeout(this.suspendTimer);
+    this.suspendTimer = setTimeout(() => {
+      if (this.paused) this.ctx?.suspend().catch(() => {});
+    }, 160);
+  }
+
+  /** Continue exactly where pause() stopped. */
+  resume() {
+    if (!this.paused) return;
+    this.paused = false;
+    clearTimeout(this.suspendTimer);
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    this.rampMaster(MASTER_GAIN, 0.2);
+  }
+
+  rampMaster(value, seconds) {
+    const t = this.ctx.currentTime;
+    const g = this.master.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(value, t + seconds);
   }
 
   setEnabled(value) {
@@ -106,7 +146,7 @@ class SoundEngine {
   }
 
   play(name) {
-    if (!this.enabled || !this.ensure()) return;
+    if (!this.enabled || this.paused || !this.ensure()) return;
     const now = performance.now();
     // Avoid machine-gunning the same sound.
     if (this.lastPlayed[name] && now - this.lastPlayed[name] < 40) return;

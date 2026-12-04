@@ -5,12 +5,31 @@ import { createAisleRenderer } from '@/lib/serverAisle2d';
 
 /**
  * Compact server-room intro (mobile, reduced motion and no-WebGL fallback):
- * the 2D aisle with racks powering on and a slow push-in.
+ * the 2D aisle with racks powering on and a slow push-in. While `paused`
+ * the power-up and the push-in hold where they are (the LEDs keep blinking).
  */
-export default function CompactServerRoom({ startAt, reduced }) {
+export default function CompactServerRoom({ startAt, reduced, paused = false }) {
   const canvasRef = useRef(null);
   const startRef = useRef(startAt);
   startRef.current = startAt;
+  // Paused time since the power-up started, and when the current pause began.
+  const hold = useRef({ total: 0, since: null });
+
+  useEffect(() => {
+    hold.current = { total: 0, since: hold.current.since == null ? null : performance.now() };
+  }, [startAt]);
+
+  useEffect(() => {
+    const h = hold.current;
+    const now = performance.now();
+    if (paused && h.since == null) h.since = now;
+    if (!paused && h.since != null) {
+      h.total += now - h.since;
+      h.since = null;
+    }
+    // The push-in is a CSS transition: hold it too.
+    canvasRef.current?.getAnimations?.().forEach((a) => (paused ? a.pause() : a.play()));
+  }, [paused]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -28,7 +47,9 @@ export default function CompactServerRoom({ startAt, reduced }) {
       if (!force && now - last < 33) return;
       last = now;
       const start = startRef.current;
-      const power = reduced ? Infinity : start == null ? 0 : (now - start) / 1000;
+      const h = hold.current;
+      const ran = (h.since ?? now) - (start ?? now) - h.total;
+      const power = reduced ? Infinity : start == null ? 0 : Math.max(0, ran) / 1000;
       renderer.render(now / 1000, power, { blink: !reduced });
     };
 

@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
-import { ArrowUpRight, ChevronsUp, Mouse, MousePointerClick, Power, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowUpRight, ChevronLeft, ChevronRight, ChevronsUp, Mouse, MousePointerClick, Pause, Power, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const RING_R = 30;
@@ -11,9 +11,9 @@ const RING_C = 2 * Math.PI * RING_R;
 /**
  * "Hold to power up" — the visitor throws the main breaker. Holding the
  * pointer or Space fills the ring quickly; left alone it fills by itself so
- * the intro never stalls.
+ * the intro never stalls (unless the visitor paused the intro).
  */
-export function PowerPrompt({ onComplete, touch, patient = false }) {
+export function PowerPrompt({ onComplete, touch, patient = false, paused = false }) {
   const ringRef = useRef(null);
   const doneRef = useRef(onComplete);
   doneRef.current = onComplete;
@@ -21,12 +21,14 @@ export function PowerPrompt({ onComplete, touch, patient = false }) {
   // the visitor's own hold is the gesture that lets the breaker and the hall be heard.
   const patientRef = useRef(patient);
   patientRef.current = patient;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const [holding, setHolding] = useState(false);
 
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
-    const start = last;
+    let idle = 0; // seconds left alone, not counting a paused intro
     let progress = 0;
     let held = false;
     let done = false;
@@ -53,7 +55,10 @@ export function PowerPrompt({ onComplete, touch, patient = false }) {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (held) progress += dt / 0.6;
-      else if (now - start > (patientRef.current ? 3400 : 1400)) progress += dt / 3.2;
+      else if (!pausedRef.current) {
+        idle += dt;
+        if (idle > (patientRef.current ? 3.4 : 1.4)) progress += dt / 3.2;
+      }
       progress = Math.min(1, progress);
       if (ringRef.current) ringRef.current.style.strokeDashoffset = String(RING_C * (1 - progress));
       if (progress >= 1 && !done) {
@@ -132,13 +137,85 @@ export function PowerPrompt({ onComplete, touch, patient = false }) {
   );
 }
 
+/** Index of the "about me" panel whose reading spot is nearest, if one is close. */
+function nearestPanel(panels, walk) {
+  let best = -1;
+  let gap = 1.2;
+  panels.forEach((m, i) => {
+    const d = Math.abs(m.read - walk);
+    if (d < gap) {
+      gap = d;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/**
+ * While the intro is paused: which panel you are at, and steps to the
+ * previous and next one.
+ */
+function PausedBar({ director, panels, onStep, touch }) {
+  const [at, setAt] = useState({ current: -1, prev: false, next: false });
+
+  // The visitor can still walk while paused, so follow where they are.
+  useEffect(() => {
+    let raf = 0;
+    let key = '';
+    const tick = () => {
+      const w = director.walkTarget;
+      const next = { current: nearestPanel(panels, w), prev: panels.some((m) => m.read < w - 0.2), next: panels.some((m) => m.read > w + 0.2) };
+      const k = `${next.current}|${next.prev}|${next.next}`;
+      if (k !== key) {
+        key = k;
+        setAt(next);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [director, panels]);
+
+  const panel = panels[at.current];
+  const step = 'grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-white/[0.07] hover:text-ink disabled:pointer-events-none disabled:opacity-30';
+  return (
+    <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-cyan/30 bg-[#05080f]/90 p-1 font-mono text-[10.5px] tracking-[0.12em] shadow-[0_0_24px_rgb(34_211_238/0.12)]">
+      {panels.length ? (
+        <button type="button" onClick={() => onStep(-1)} disabled={!at.prev} className={step} aria-label="Previous panel">
+          <ChevronLeft size={16} />
+        </button>
+      ) : null}
+      <span className="flex min-w-0 items-center gap-2 px-2">
+        <Pause size={12} className="shrink-0 text-cyan" aria-hidden="true" />
+        <span className="text-cyan">PAUSED</span>
+        {panel ? (
+          <span className="truncate text-ink/85">
+            · {String(panel.index + 1).padStart(2, '0')}/{String(panel.total).padStart(2, '0')} {panel.title}
+          </span>
+        ) : null}
+        {touch ? null : (
+          <span className="hidden whitespace-nowrap text-muted/80 md:inline">
+            · {panels.length ? '← → panels · ' : ''}Space resumes
+          </span>
+        )}
+      </span>
+      {panels.length ? (
+        <button type="button" onClick={() => onStep(1)} disabled={!at.next} className={step} aria-label="Next panel">
+          <ChevronRight size={16} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Walk progress, project markers (keyboard-accessible shortcuts to each
- * project rack) and control hints.
+ * project rack) and control hints; while paused, steps between the panels.
  */
-export function WalkHUD({ director, length, markers, onMarker, panels = [], onPanel, showHints, touch }) {
+export function WalkHUD({ director, length, markers, onMarker, panels = [], onPanel, onStep, paused = false, showHints, touch }) {
   const fillRef = useRef(null);
   const dotRef = useRef(null);
+  const hints = showHints && !paused;
 
   useEffect(() => {
     let raf = 0;
@@ -165,33 +242,49 @@ export function WalkHUD({ director, length, markers, onMarker, panels = [], onPa
       exit={{ opacity: 0, y: 14 }}
       transition={{ duration: 0.5 }}
     >
-      <motion.p
-        className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-full border border-line bg-[#05080f]/80 px-4 py-2 font-mono text-[10.5px] tracking-[0.12em] text-muted"
-        animate={{ opacity: showHints ? 1 : 0, y: showHints ? 0 : 6 }}
-        transition={{ duration: 0.4 }}
-        aria-hidden={!showHints}
-      >
-        {touch ? (
-          <>
-            <span className="flex items-center gap-1.5">
-              <ChevronsUp size={13} className="text-cyan" /> Swipe up to walk faster
-            </span>
-            <span className="flex items-center gap-1.5">
-              <MousePointerClick size={13} className="text-cyan" /> Tap a glowing rack
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="flex items-center gap-1.5">
-              <Mouse size={13} className="text-cyan" /> Scroll or ↑ ↓ to walk faster
-            </span>
-            <span>Read the panels as you pass</span>
-            <span className="flex items-center gap-1.5">
-              <MousePointerClick size={13} className="text-cyan" /> Click a glowing rack to inspect a project
-            </span>
-          </>
-        )}
-      </motion.p>
+      <div className="relative flex w-full justify-center">
+        <motion.p
+          className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-full border border-line bg-[#05080f]/80 px-4 py-2 font-mono text-[10.5px] tracking-[0.12em] text-muted"
+          animate={{ opacity: hints ? 1 : 0, y: hints ? 0 : 6 }}
+          transition={{ duration: 0.4 }}
+          aria-hidden={!hints}
+        >
+          {touch ? (
+            <>
+              <span className="flex items-center gap-1.5">
+                <ChevronsUp size={13} className="text-cyan" /> Swipe up to walk faster
+              </span>
+              <span className="flex items-center gap-1.5">
+                <MousePointerClick size={13} className="text-cyan" /> Tap a glowing rack
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="flex items-center gap-1.5">
+                <Mouse size={13} className="text-cyan" /> Scroll or ↑ ↓ to walk faster
+              </span>
+              <span>Space to pause and read</span>
+              <span className="flex items-center gap-1.5">
+                <MousePointerClick size={13} className="text-cyan" /> Click a glowing rack to inspect a project
+              </span>
+            </>
+          )}
+        </motion.p>
+        <AnimatePresence>
+          {paused ? (
+            <motion.div
+              key="paused"
+              className="absolute bottom-0 flex max-w-full justify-center"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.25 }}
+            >
+              <PausedBar director={director} panels={panels} onStep={onStep} touch={touch} />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
 
       <div className="pointer-events-auto w-[min(620px,100%)]">
         <div className="mb-2 flex justify-between font-mono text-[9.5px] tracking-[0.22em] text-muted/80">

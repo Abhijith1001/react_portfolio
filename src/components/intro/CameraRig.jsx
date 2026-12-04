@@ -30,6 +30,8 @@ function autoSpeed(walk, pace) {
  * First-person camera for the walk. Reads (and advances) the shared
  * `director` state the IntroController writes from user input:
  *   walkTarget / walkInput  – where to walk (scroll, keys, swipe, auto-walk)
+ *   paused                  – the visitor paused the intro: no auto-walk, but
+ *                             their own scroll, keys and look-around still work
  *   look {x, y}             – pointer look-around (-1…1)
  *   inspect / inspectWalk   – stand in front of a rack and face it
  *   zoom                    – final push into the monitor
@@ -52,11 +54,12 @@ export default function CameraRig({ director, path, pace }) {
       if (d.inspect >= 0) {
         d.walkTarget = d.inspectWalk;
       } else {
-        if (d.autoWalk && now > d.autoHoldUntil) {
+        if (d.autoWalk && !d.paused && now > d.autoHoldUntil) {
           d.autoRamp = Math.min(1, d.autoRamp + dt * 0.5);
           // Pace from wherever the visitor is, or the target if they scrolled ahead.
           d.walkTarget += autoSpeed(Math.max(d.walk, d.walkTarget - 0.6), pace) * d.autoRamp * dt;
-        } else if (now <= d.autoHoldUntil) {
+        } else if (d.paused || now <= d.autoHoldUntil) {
+          // Ease back in from a standstill afterwards.
           d.autoRamp = 0;
         }
         d.walkTarget += d.walkInput * KEY_SPEED * dt;

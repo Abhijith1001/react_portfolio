@@ -18,16 +18,17 @@ const LINES = [
 ];
 
 const lineBody = (l) => (l.kind === 'step' ? l.label + '.'.repeat(Math.max(2, WIDTH - l.label.length)) : l.text);
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Scene 1 — terminal boot. Typing, real status (graphics readiness and
  * network) and a progress bar. Calls onDone after ~3 s, or immediately with
- * reduced motion.
+ * reduced motion. While `paused`, the log stops typing where it is.
  */
-export default function BootSequence({ graphics, reduced, fast, onDone, fading }) {
+export default function BootSequence({ graphics, reduced, fast, onDone, fading, paused = false }) {
   const graphicsRef = useRef(graphics);
   graphicsRef.current = graphics;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
 
@@ -38,6 +39,20 @@ export default function BootSequence({ graphics, reduced, fast, onDone, fading }
   useEffect(() => {
     let cancelled = false;
     const speed = fast ? 0.6 : 0.9;
+    // A delay that does not count down while the intro is paused.
+    const wait = (ms) =>
+      new Promise((resolve) => {
+        let left = ms;
+        let last = performance.now();
+        const tick = () => {
+          const now = performance.now();
+          if (!pausedRef.current) left -= now - last;
+          last = now;
+          if (left <= 0 || cancelled) resolve();
+          else setTimeout(tick, Math.min(left, 40));
+        };
+        setTimeout(tick, Math.min(ms, 40));
+      });
 
     const statusFor = (line) => {
       if (line.waitFor === 'graphics') {

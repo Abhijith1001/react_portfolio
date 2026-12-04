@@ -4,7 +4,7 @@ import { Component, createRef, useCallback, useEffect, useMemo, useRef, useState
 import dynamic from 'next/dynamic';
 import { AnimatePresence, motion } from 'framer-motion';
 import gsap from 'gsap';
-import { SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { Pause, Play, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import BootSequence from './BootSequence';
 import MonitorScreen from './MonitorScreen';
@@ -16,12 +16,24 @@ import { SCREEN_PX, detectGpuTier } from './sceneConfig';
 import { useSystemStore } from '@/store/useSystemStore';
 import { launchApp } from '@/hooks/useWindowManager';
 import { sound } from '@/lib/sound';
+import { createTimerGroup } from '@/lib/timers';
 import { cn } from '@/lib/utils';
 
 const ServerRoomScene = dynamic(() => import('./ServerRoomScene'), { ssr: false });
 
 const GRAPHICS_TIMEOUT = 9000;
 const WHEEL_METRES = 0.0055; // walk distance per wheel pixel
+// Phases with something that moves on by itself, so pausing means something.
+const PAUSABLE = new Set(['boot', 'standby', 'walk', 'hello', 'scene', 'about']);
+
+function pausedMessage(phase, touch) {
+  const resume = touch ? 'Tap Resume to continue.' : `Press ${phase === 'standby' ? 'P' : 'Space'} or the Resume button to continue.`;
+  if (phase === 'walk') {
+    return `Intro paused. ${touch ? 'Use the previous and next buttons' : 'Use the left and right arrow keys'} to move between panels. ${resume}`;
+  }
+  if (phase === 'about') return `Intro paused. ${touch ? 'Swipe or use Next' : 'Use the arrow keys or Next'} to move between cards. ${resume}`;
+  return `Intro paused. ${resume}`;
+}
 
 /** If WebGL or the 3D chunk fails, fall back to the 2D intro instead of a blank screen. */
 class SceneBoundary extends Component {
@@ -52,6 +64,7 @@ const createDirector = () => ({
   autoWalk: false,
   autoRamp: 0,
   autoHoldUntil: 0,
+  paused: false, // the visitor paused the intro (no auto-walk)
   arrived: false,
   onArrive: null,
   look: { x: 0, y: 0 },
@@ -74,6 +87,12 @@ const createDirector = () => ({
  *   compact: boot → scene (2D aisle) → hello → login → entering
  * The 3D scene reads a shared mutable `director`; this component writes it
  * from timelines and visitor input. Skip/Escape jumps straight to DEV OS.
+ *
+ * Pause (button, Space or P) holds everything that moves on by itself: the
+ * boot log, the power-up ring and timeline, the auto-walk (so the panels in
+ * view stay open), the deck of cards, scheduled phase changes and the audio.
+ * What the visitor does themselves (walking, looking around, stepping between
+ * panels, inspecting a rack) still works; going on to the next scene resumes.
  */
 export default function IntroController() {
   const { device, soundEnabled } = useSystemStore(useShallow((s) => ({ device: s.device, soundEnabled: s.soundEnabled })));
@@ -98,7 +117,11 @@ export default function IntroController() {
   const [phase, setPhase] = useState('boot');
   const [bootFading, setBootFading] = useState(false);
   const [bootGone, setBootGone] = useState(false);
-  const [paused, setPaused] = useState(false);
+  // Background tab: the 3D canvas stops drawing.
+  const [hidden, setHidden] = useState(false);
+  // The visitor paused the intro.
+  const [held, setHeld] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
   const [compactStart, setCompactStart] = useState(null);
   const [hints, setHints] = useState(false);
   // Browsers keep audio locked until the visitor's first click, tap or key press.
@@ -110,7 +133,9 @@ export default function IntroController() {
   const tlRef = useRef(null);
   // DOM layers the 3D scene projects onto the monitor and above hovered racks.
   const overlay = useMemo(() => ({ layer: createRef(), outer: createRef(), inner: createRef(), label: createRef() }), []);
-  const timers = useRef([]);
+  const timers = useMemo(createTimerGroup, []);
+  const heldRef = useRef(false);
+  const holdLeft = useRef(0);
   const exiting = useRef(false);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
@@ -119,11 +144,8 @@ export default function IntroController() {
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
 
-  const later = (fn, ms) => {
-    const id = setTimeout(fn, ms);
-    timers.current.push(id);
-    return id;
-  };
+  // Scheduled steps of the intro; they wait while it is paused.
+  const later = (fn, ms) => timers.add(fn, ms);
 
   // Warm the workspace chunk while the intro plays.
   useEffect(() => {
@@ -158,9 +180,8 @@ export default function IntroController() {
   // Pause rendering and timelines in background tabs.
   useEffect(() => {
     const onVisibility = () => {
-      const hidden = document.hidden;
-      setPaused(hidden);
-      if (tlRef.current) hidden ? tlRef.current.pause() : tlRef.current.resume();
+      setHidden(document.hidden);
+      if (tlRef.current) document.hidden || heldRef.current ? tlRef.current.pause() : tlRef.current.resume();
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
@@ -168,14 +189,48 @@ export default function IntroController() {
 
   useEffect(
     () => () => {
-      timers.current.forEach(clearTimeout);
+      timers.clear();
       tlRef.current?.kill();
       gsap.killTweensOf(director);
+      sound?.resume();
       sound?.stopHum();
       document.body.style.cursor = '';
     },
-    [director],
+    [director, timers],
   );
+
+  /* -------------------------------------------------------------- pause */
+
+  const setIntroPaused = useCallback(
+    (value, { quiet = false } = {}) => {
+      if (heldRef.current === value) return;
+      if (value && (exiting.current || !PAUSABLE.has(phaseRef.current))) return;
+      heldRef.current = value;
+      director.paused = value;
+      const now = performance.now();
+      if (value) {
+        // Any "wait here a moment" left on the auto-walk carries over too.
+        holdLeft.current = Math.max(0, director.autoHoldUntil - now);
+        timers.pause();
+        tlRef.current?.pause();
+        sound?.play('click');
+        sound?.pause();
+      } else {
+        director.autoHoldUntil = now + holdLeft.current;
+        timers.resume();
+        if (!document.hidden) tlRef.current?.resume();
+        sound?.resume();
+        if (!quiet) sound?.play('click');
+      }
+      setHeld(value);
+      if (value) setAnnouncement(pausedMessage(phaseRef.current, touch));
+      else setAnnouncement(quiet ? '' : 'Intro resumed.');
+    },
+    [director, timers, touch],
+  );
+  const togglePause = useCallback(() => setIntroPaused(!heldRef.current), [setIntroPaused]);
+  /** Moving on to the next scene (or leaving) always lets the intro run again. */
+  const release = useCallback(() => setIntroPaused(false, { quiet: true }), [setIntroPaused]);
 
   useEffect(() => sound?.subscribe(() => setAudioLocked(false)), []);
 
@@ -198,6 +253,7 @@ export default function IntroController() {
   const handOff = useCallback(
     (entrance) => {
       if (exiting.current) return;
+      release();
       exiting.current = true;
       tlRef.current?.kill();
       director.interactive = false;
@@ -206,22 +262,25 @@ export default function IntroController() {
       enterDesktop(entrance);
       later(() => unmountIntro(), 1150);
     },
-    [director, enterDesktop, unmountIntro],
+    [director, enterDesktop, unmountIntro, release],
   );
 
   const skip = useCallback(() => {
+    release();
     sound?.play('click');
     handOff('skip');
-  }, [handOff]);
+  }, [handOff, release]);
 
   const initialize = useCallback(() => {
     if (exiting.current) return;
+    release();
     sound?.play('click');
     setPhase('login');
-  }, []);
+  }, [release]);
 
   const enter = useCallback(() => {
     if (exiting.current || phaseRef.current === 'entering') return;
+    release();
     sound?.play('open');
     setPhase('entering');
     tlRef.current?.kill();
@@ -235,7 +294,7 @@ export default function IntroController() {
     } else {
       later(() => handOff('intro'), reduced ? 200 : 850);
     }
-  }, [director, handOff, reduced]);
+  }, [director, handOff, reduced, release]);
 
   /* ------------------------------------------------------- 3D sequence */
 
@@ -254,6 +313,8 @@ export default function IntroController() {
 
   const powerUp = useCallback(() => {
     if (phaseRef.current !== 'standby' || exiting.current) return;
+    // Throwing the breaker (it only fills by itself while running) means "go on".
+    release();
     setPhase('walk');
     director.mode = 'walk';
     director.onArrive = arrive;
@@ -281,7 +342,7 @@ export default function IntroController() {
       );
     tlRef.current = tl;
     later(() => setHints(false), 12000);
-  }, [arrive, director]);
+  }, [arrive, director, release]);
 
   const startScene = useCallback(() => {
     if (exiting.current) return;
@@ -363,8 +424,38 @@ export default function IntroController() {
 
   /* -------------------------------------------------------------- input */
 
-  // Keyboard: Escape closes the inspector or skips; Enter advances the monitor UI;
-  // arrows / W S / Space walk.
+  // Walk to where a panel reads best, and wait there for a moment.
+  const goToPanel = useCallback(
+    (read) => {
+      if (phaseRef.current !== 'walk' || exiting.current) return;
+      if (director.inspect >= 0) closeInspect();
+      director.walkTarget = read;
+      director.autoHoldUntil = performance.now() + 3500;
+      setHints(false);
+    },
+    [director, closeInspect],
+  );
+
+  // The panel before or after where the walk is heading. While paused the
+  // visitor stays there; otherwise the walk waits a moment and goes on.
+  const stepPanel = useCallback(
+    (dir) => {
+      const reads = layoutRef.current?.about?.map((a) => a.read) ?? [];
+      const from = director.walkTarget;
+      const target = dir > 0 ? reads.find((r) => r > from + 0.2) : [...reads].reverse().find((r) => r < from - 0.2);
+      if (target != null) goToPanel(target);
+    },
+    [director, goToPanel],
+  );
+
+  // Nothing is left to pause once the visitor is at the login (or leaving).
+  useEffect(() => {
+    if (!PAUSABLE.has(phase)) release();
+  }, [phase, release]);
+
+  // Keyboard: Escape closes the inspector or skips; Space or P pauses (on the
+  // power-up prompt Space holds the breaker, so only P); Enter advances the
+  // monitor UI; ↑ ↓ / W S walk and ← → step between the panels.
   useEffect(() => {
     const forwardKeys = ['ArrowUp', 'w', 'W'];
     const backKeys = ['ArrowDown', 's', 'S'];
@@ -375,13 +466,28 @@ export default function IntroController() {
         else skip();
         return;
       }
+      const typing = e.target?.closest?.('input, textarea, select, [contenteditable="true"]');
+      if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && (PAUSABLE.has(phaseRef.current) || heldRef.current)) {
+        // Space on a focused button presses that button instead.
+        const space = e.code === 'Space' && phaseRef.current !== 'standby' && !e.target?.closest?.('button, a, [role="button"]');
+        if (space || e.key === 'p' || e.key === 'P') {
+          e.preventDefault();
+          if (!e.repeat) togglePause();
+          return;
+        }
+      }
       if (e.key === 'Enter' && e.target?.tagName !== 'BUTTON') {
         if (phaseRef.current === 'hello') initialize();
         else if (phaseRef.current === 'login') enter();
         return;
       }
-      if (phaseRef.current !== 'walk' || e.target?.closest?.('input, textarea')) return;
-      const forward = forwardKeys.includes(e.key) || e.code === 'Space';
+      if (phaseRef.current !== 'walk' || typing) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepPanel(e.key === 'ArrowRight' ? 1 : -1);
+        return;
+      }
+      const forward = forwardKeys.includes(e.key);
       const back = backKeys.includes(e.key);
       if (!forward && !back) return;
       e.preventDefault();
@@ -391,7 +497,7 @@ export default function IntroController() {
       setHints(false);
     };
     const onKeyUp = (e) => {
-      if ([...forwardKeys, ...backKeys].includes(e.key) || e.code === 'Space') director.walkInput = 0;
+      if ([...forwardKeys, ...backKeys].includes(e.key)) director.walkInput = 0;
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
@@ -399,7 +505,7 @@ export default function IntroController() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [director, skip, initialize, enter, closeInspect]);
+  }, [director, skip, initialize, enter, closeInspect, togglePause, stepPanel]);
 
   // Pointer look, wheel and swipe to walk (3D only).
   useEffect(() => {
@@ -489,22 +595,12 @@ export default function IntroController() {
       id: a.card.id,
       title: a.card.kicker,
       accent: a.card.accent,
+      index: a.card.index,
+      total: a.card.total,
       read: a.read,
       at: a.read / layout.path.length,
     }));
   }, [layout]);
-
-  // Walk to where a panel reads best, and wait there for a moment.
-  const goToPanel = useCallback(
-    (read) => {
-      if (phaseRef.current !== 'walk' || exiting.current) return;
-      if (director.inspect >= 0) closeInspect();
-      director.walkTarget = read;
-      director.autoHoldUntil = performance.now() + 3500;
-      setHints(false);
-    },
-    [director, closeInspect],
-  );
 
   const inspectedRack = inspect >= 0 ? layout?.racks[inspect] : null;
   const screenPhase = ['hello', 'login', 'entering'].includes(phase) ? phase : 'off';
@@ -519,7 +615,7 @@ export default function IntroController() {
           <ServerRoomScene
             director={director}
             gpuTier={gpuTier}
-            paused={paused}
+            paused={hidden}
             overlay={overlay}
             onReady={onSceneReady}
             onInspect={inspectRack}
@@ -546,7 +642,7 @@ export default function IntroController() {
           />
 
           <AnimatePresence>
-            {phase === 'standby' && bootFading ? <PowerPrompt key="power" onComplete={powerUp} touch={touch} patient={soundWaiting} /> : null}
+            {phase === 'standby' && bootFading ? <PowerPrompt key="power" onComplete={powerUp} touch={touch} patient={soundWaiting} paused={held} /> : null}
             {phase === 'walk' && layout ? (
               <WalkHUD
                 key="walk"
@@ -556,6 +652,8 @@ export default function IntroController() {
                 onMarker={inspectRack}
                 panels={panelMarkers}
                 onPanel={goToPanel}
+                onStep={stepPanel}
+                paused={held}
                 showHints={hints}
                 touch={touch}
               />
@@ -576,8 +674,8 @@ export default function IntroController() {
         </SceneBoundary>
       ) : (
         <>
-          <CompactServerRoom startAt={compactStart} reduced={mode === 'reduced'} />
-          <AnimatePresence>{phase === 'about' ? <AboutDeck key="deck" onDone={aboutDone} /> : null}</AnimatePresence>
+          <CompactServerRoom startAt={compactStart} reduced={mode === 'reduced'} paused={held} />
+          <AnimatePresence>{phase === 'about' ? <AboutDeck key="deck" onDone={aboutDone} paused={held} /> : null}</AnimatePresence>
           <AnimatePresence>
             {screenPhase !== 'off' ? (
               <motion.div
@@ -606,7 +704,7 @@ export default function IntroController() {
       )}
 
       {!bootGone ? (
-        <BootSequence graphics={graphics} reduced={reduced} fast={mode !== '3d'} fading={bootFading} onDone={startScene} />
+        <BootSequence graphics={graphics} reduced={reduced} fast={mode !== '3d'} fading={bootFading} onDone={startScene} paused={held} />
       ) : null}
 
       {/* Intro controls */}
@@ -632,6 +730,26 @@ export default function IntroController() {
             {soundWaiting ? (touch ? 'Tap for sound' : 'Click for sound') : soundEnabled ? 'Sound on' : 'Sound off'}
           </span>
         </button>
+        {PAUSABLE.has(phase) || held ? (
+          <button
+            type="button"
+            onClick={togglePause}
+            aria-label={held ? 'Resume intro' : 'Pause intro'}
+            aria-keyshortcuts={phase === 'standby' ? 'P' : 'Space P'}
+            className={cn(
+              'inline-flex h-9 items-center gap-2 rounded-full border bg-[#070b12]/85 px-3.5 text-xs font-medium transition-colors',
+              held
+                ? 'border-cyan/40 text-cyan shadow-[0_0_18px_rgb(34_211_238/0.25)] hover:border-cyan/70'
+                : 'border-line text-ink hover:border-electric/40 hover:bg-primary/20',
+            )}
+          >
+            {held ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+            <span>{held ? 'Resume' : 'Pause'}</span>
+            <kbd aria-hidden="true" className="hidden rounded border border-line px-1 font-mono text-[10px] text-muted sm:inline">
+              {phase === 'standby' ? 'P' : 'Space'}
+            </kbd>
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={skip}
@@ -641,6 +759,11 @@ export default function IntroController() {
           <kbd className="hidden rounded border border-line px-1 font-mono text-[10px] text-muted sm:inline">Esc</kbd>
         </button>
       </div>
+
+      {/* Pause and resume, read out politely. */}
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </p>
     </div>
   );
 }
